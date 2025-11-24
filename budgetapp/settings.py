@@ -29,7 +29,7 @@ SECRET_KEY = 'REMOVED-SECRET'
 # SECURITY WARNING: don't run with debug turned on in production!
 DEBUG = True
 
-ALLOWED_HOSTS = []
+ALLOWED_HOSTS = ['35.182.90.106', 'localhost', '127.0.0.1']
 
 
 # Application definition
