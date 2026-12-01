@@ -42,20 +42,34 @@ def apply_prediction(transaction, model, names, categories_by_id):
     return True
 
 
+FIELDS = ['category_id', 'main_category_id', 'category_source', 'needs_review', 'auto_confidence', 'auto_reason']
+
+
 def auto_categorize_unassigned(user):
-    """Run the model over unassigned expense transactions. Returns how many were categorised."""
+    """Run the model over unassigned expenses, and re-check earlier guesses not reviewed yet.
+
+    Returns how many transactions now carry an automatic category.
+    """
     model, names = build_model(user)
     if not model.trained:
         return 0
     categories_by_id = {c.id: c for c in categories_table.objects.filter(user_id=user).select_related('main_category_id')}
-    pending = trans.objects.filter(user_id=user, IO='expense').filter(
-        category_id__categories_name='unassigned') | trans.objects.filter(user_id=user, IO='expense', category_id=None)
+    unassigned = next((c for c in categories_by_id.values() if c.categories_name == 'unassigned'), None)
+    base = trans.objects.filter(user_id=user, IO='expense')
+    pending = (base.filter(category_id__categories_name='unassigned') | base.filter(category_id=None)
+               | base.filter(needs_review=True, category_source='auto'))
     done = 0
-    for t in pending:
+    for t in pending.distinct():
         if apply_prediction(t, model, names, categories_by_id):
-            t.save(update_fields=['category_id', 'main_category_id', 'category_source',
-                                  'needs_review', 'auto_confidence', 'auto_reason'])
             done += 1
+        elif t.category_source == 'auto':
+            # An earlier guess the model no longer stands behind goes back to unassigned.
+            t.category_id = unassigned
+            t.main_category_id = unassigned.main_category_id if unassigned else None
+            t.category_source, t.needs_review, t.auto_confidence, t.auto_reason = 'manual', False, None, ''
+        else:
+            continue
+        t.save(update_fields=FIELDS)
     return done
 
 
