@@ -7,7 +7,7 @@ from datetime import datetime, timedelta, date
 from dateutil.relativedelta import relativedelta
 from budgetapp.jsonresponse import JsonResponse
 from budgetapp.period import selected_period, choose_month, choose_year
-from expense import reports
+from expense import reports, insights
 from budgetapp.goals import goal_summary, goal_progress
 import json
 from saving.models import SavingTarget
@@ -792,6 +792,7 @@ def dashboard_view(request):
         "isfamily": isfamily,
         "needs_review": trans.objects.filter(user_id=user, needs_review=True).count(),
         "setup_steps": setup_steps(user),
+        "bills_week": insights.upcoming_bills(user, days=7),
     }
     return render(request,"expense/dashboard.html",context)
 
@@ -925,3 +926,18 @@ def Target_status(goal_due_date,today_date,goal_created_on,Remaining,goal_target
 @login_required
 def accounts_view(request):
     return render(request,"expense/account_view.html")
+
+
+@login_required
+def insights_view(request):
+    user = request.user
+    bills = insights.upcoming_bills(user, days=30)
+    context = {
+        "bills": bills,
+        "bills_total": round(sum(b["typical_amount"] for b in bills), 2),
+        "vs_usual": insights.spending_vs_usual(user)[:12],
+        "trend": insights.balance_trend(user),
+        "forecast": insights.month_forecast(user),
+        "isfamily": familyMemebers.objects.filter(user_id=user).exists(),
+    }
+    return render(request, "expense/insights.html", context)
