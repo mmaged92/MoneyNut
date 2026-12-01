@@ -25,8 +25,15 @@ STOPWORDS = {
     "inc", "ltd", "llc", "corp", "co", "www", "com", "net", "org", "http", "https",
     "store", "shop", "online", "recurring", "preauthorized", "pre", "authorized", "pap",
     "bill", "pmt", "trx", "txn", "ref", "id", "no", "nbr", "card", "tap", "contactless",
+    "auto", "withdrawal", "withdraw", "preauth",
     "ab", "bc", "sk", "mb", "qc", "ns", "nb", "pe", "nl", "yt", "nt", "nu", "usa", "us",
 }
+
+# Payment services: the real merchant is the word after them ("PAYPAL *OPENAI").
+PROCESSORS = {"paypal", "pp", "sq", "sqr", "square", "stripe", "google", "apple", "applecom", "shopify", "paddle", "fs"}
+
+# Money sent to or from people (e-transfers) depends on who and why, so never guess it.
+PERSONAL_TRANSFER = re.compile(r"transfer|e-?trnsfr|etransfer", re.I)
 
 # Categories decided by import rules (direction of money), never by the model.
 RULE_CATEGORIES = {"credit card payment", "refund or cashback", "transfer", "income", "unassigned"}
@@ -58,6 +65,8 @@ def merchant_key(description):
     toks = tokens(description)
     if not toks:
         return ""
+    if toks[0] in PROCESSORS and len(toks) > 1:
+        return f"{toks[0]} {toks[1]}"
     if len(toks[0]) >= 5 or len(toks) == 1:
         return toks[0]
     return " ".join(toks[:2])
@@ -199,6 +208,8 @@ class Categorizer:
         """Return (category_id, confidence 0-1, reason) or (None, 0, reason)."""
         if not self.trained:
             return None, 0.0, "Not enough categorised transactions to learn from yet"
+        if PERSONAL_TRANSFER.search(description or ""):
+            return None, 0.0, "Transfers to people are left for you to categorise"
         names = names or {}
         key = merchant_key(description)
         seen = self.merchants.get(key)
