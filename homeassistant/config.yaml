@@ -1,5 +1,5 @@
 name: "MoneyNut"
-version: "1.0.14"
+version: "1.0.15"
 slug: "moneynut"
 description: "Private Django finance tracker"
 url: "https://github.com/mmaged92/MoneyNut"
@@ -14,6 +14,7 @@ ports:
 ports_description:
   8090/tcp: "MoneyNut web interface"
 webui: "http://[HOST]:[PORT:8090]"
+homeassistant_api: true
 ingress: true
 ingress_port: 8090
 panel_icon: mdi:cash-multiple
@@ -28,6 +29,8 @@ options:
   csrf_trusted_origins: "https://home.moneynut.xyz,https://moneynut.xyz,https://www.moneynut.xyz"
   secure_cookies: true
   allow_public_registration: false
+  ha_sensors: true
+  ha_sensors_username: ""
   email_host_user: ""
   email_host_password: ""
 schema:
@@ -36,5 +39,7 @@ schema:
   csrf_trusted_origins: str
   secure_cookies: bool
   allow_public_registration: bool?
+  ha_sensors: bool?
+  ha_sensors_username: str?
   email_host_user: str
   email_host_password: password
