@@ -1,5 +1,8 @@
 from django.shortcuts import render, redirect
 from django.http import JsonResponse
+from django.urls import reverse
+from budgetapp.period import selected_period
+from budgetapp.goals import goal_summary, goal_progress
 import json
 from django.contrib.auth.decorators import login_required
 from django.core.mail import EmailMessage
@@ -10,6 +13,7 @@ from saving.models import SavingTarget
 from datetime import datetime, timedelta, date
 from target.models import budget_target, categories_table, main_category
 from django.db.models import Q, Sum
+from accounts.balance import refresh_balances
 from trans.models import trans
 from dateutil.relativedelta import relativedelta
 from target.models import main_category, budget_target, categories_table
@@ -26,18 +30,13 @@ month_dict_add = {
     7: "JUL", 8: "AUG", 9: "SEP", 10: "OCT", 11: "NOV", 12: "DEC"
 }
 
-Goal_id = ""
 
 year_list = list(range(2023,2055))
 
 month_list =['January', 'February', 'March','April','May','June','July','August','September','October','November','December']
 
-category_view ='Overall'
 
 # Create your views here.
-year = date.today().year
-month_no = date.today().month
-month = month_dict[month_no]
 
 def add_family_id(family_id,user):
     transactions = trans.objects.filter(user_id=user)
@@ -109,11 +108,8 @@ def familyMembersGet(user):
         name = first_name +" " + last_name
         user_name = member.user_id.username
         
-        if invitationstatus.objects.filter(email_sent=email).exists():
-            invit = invitationstatus.objects.get(email_sent=email)
-            status = invit.invitation_status
-        else:
-            status = ""
+        invit = invitationstatus.objects.filter(email_sent__iexact=email).order_by('-id').first()
+        status = invit.invitation_status if invit else ""
         members_list.append({'user':user_name, 'name':name,
                              'email':email, 'Status':status, "id":member.id})
     
@@ -123,12 +119,12 @@ def familyMembersGet(user):
         if status == 'invitation accepted':
             continue
         members_list.append({'user':".....", 'name':".....",
-                             'email':email, 'Status':status})
+                             'email':email, 'Status':status, "invite_id":invit.id})
         
     return members_list
 
 
-@login_required(login_url="/users/loginpage/")
+@login_required
 def family_invite(request):
     
     if request.method == "POST":
@@ -165,51 +161,56 @@ def family_invite(request):
     
     return render(request,'family/family.html',{"isfamily":isfamily})
 
-@login_required(login_url="/users/loginpage/")
+@login_required
 def remove_family_member(request):
     user = request.user
-    if request.method =='DELETE':
-        data = json.loads(request.body)
-        remove_id = data.get('id')
-        try:
-            member = familyMemebers.objects.get(id=remove_id)
-            member.delete()
-            invit = invitationstatus.objects.get(user_id=user)
-            invit.delete()
-        except Exception:
-            invit = invitationstatus.objects.get(user_id=user)
-            invit.delete()
-        return JsonResponse({"status":"deleted"})
-    return JsonResponse({"status":"Invalid method"})
+    if request.method != 'DELETE':
+        return JsonResponse({"status": "Invalid method"}, status=405)
+    data = json.loads(request.body)
+    remove_id = data.get('id')
+    invite_id = data.get('invite_id')
 
-@login_required(login_url="/users/loginpage/")
+    if remove_id:
+        # Only members of your own family can be removed.
+        my_membership = familyMemebers.objects.filter(user_id=user).first()
+        if my_membership is None:
+            return JsonResponse({"error": "Not in a family"}, status=403)
+        member = familyMemebers.objects.filter(id=remove_id, family_id=my_membership.family_id).first()
+        if member is None:
+            return JsonResponse({"error": "Member not found"}, status=404)
+        removed_user = member.user_id
+        member.delete()
+        add_family_id(None, removed_user)  # their data no longer belongs to the family
+        invitationstatus.objects.filter(email_sent__iexact=removed_user.email).delete()
+    elif invite_id:
+        # Cancel a pending invitation you sent.
+        invitationstatus.objects.filter(user_id=user, id=invite_id).delete()
+    return JsonResponse({"status": "deleted"})
+
+@login_required
 def add_family(request):
-    
+    user = request.user
+
     if request.method == "POST":
-        user=request.user
-        email=request.user.email
-        token = request.POST.get("token")
-        
+        token = (request.POST.get("token") or "").strip()
         if not token:
             return redirect("add_family")
-        
-        
-        family_id = family.objects.get(Token=token)
-        
-        if not familyMemebers.objects.filter(user_id=user,family_id=family_id).exists():
-            familyMemebers.objects.create(user_id=user,family_id=family_id)
-            invitaion = invitationstatus.objects.get(email_sent=email)
-            invitaion.invitation_status = 'invitation accepted'
-            invitaion.save()
-            add_family_id(family_id,user)
-            return redirect('/family/add_family/?success=1')
-    
-    if familyMemebers.objects.filter(user_id=request.user).exists():
-        isfamily = True
-    else:
-        isfamily = False
-    
-    
+
+        family_id = family.objects.filter(Token=token).first()
+        if family_id is None:
+            return redirect(reverse('add_family') + '?invalid_token=1')
+
+        if familyMemebers.objects.filter(user_id=user).exists():
+            # One family per user: every view looks up "the" family of a user.
+            return redirect(reverse('add_family') + '?already_in_family=1')
+
+        familyMemebers.objects.create(user_id=user, family_id=family_id)
+        invitationstatus.objects.filter(email_sent__iexact=user.email).update(
+            invitation_status='invitation accepted')
+        add_family_id(family_id, user)
+        return redirect(reverse('add_family') + '?success=1')
+
+    isfamily = familyMemebers.objects.filter(user_id=user).exists()
     return render(request,'family/family_add.html',{"isfamily":isfamily})
 
 def send_welcome_email(user_email, token):
@@ -228,7 +229,7 @@ def send_welcome_email(user_email, token):
     email.content_subtype = 'html' 
     email.send()
     
-@login_required(login_url="/users/loginpage/")   
+@login_required   
 def view_family_members(request):
     if familyMemebers.objects.filter(user_id=request.user).exists():
         isfamily = True
@@ -236,7 +237,7 @@ def view_family_members(request):
         isfamily = False
     return render(request,'family/family_members.html',{"isfamily":isfamily})
 
-@login_required(login_url="/users/loginpage/")   
+@login_required   
 def get_family_members(request):
     return JsonResponse(familyMembersGet(request.user),safe=False)
 
@@ -256,7 +257,7 @@ def this_month_spent_sub_category_calc(family_id,date):
     Total_month_spent = category_spent_sum(family_id,None,d_s,d_e)
     
     if Total_month_spent == 0:
-        return category_spent.append({'y': 100, 'name': "categories_name"})
+        return []
     
     for category in categories:   
         category_month_spent_total = round(category_spent_sum(family_id,category,d_s,d_e),2)
@@ -340,7 +341,7 @@ def this_month_spent_percentage_calc(family_id,date):
     Total_month_spent = category_main_spent_sum(family_id,None,d_s,d_e)
     
     if Total_month_spent == 0:
-        return category_spent.append({'y': 100, 'name': "categories_name"})
+        return []
     
     for category in categories:   
         category_month_spent_total = round(category_main_spent_sum(family_id,category,d_s,d_e)*100/Total_month_spent,2)
@@ -473,8 +474,7 @@ def this_month_status_calc(family_id,year,month_no):
     d_s = datetime(year,month_no,1)  
     d_e = d_s +relativedelta(months=1)
     month = month_dict[month_no]
-    days_month = d_e - timedelta(days=1)
-    days_month = days_month.day
+    days_month = d_e.day
     
     status = budget_status(family_id,None,d_s,d_e, days_month)
     
@@ -482,34 +482,7 @@ def this_month_status_calc(family_id,year,month_no):
 
 def update_account_balance(family_id):
     accounts = Accounts.objects.filter(family_id=family_id, account_type__in = ['Chequing','Saving'])
-
-    account_balance = 0
-    total_account_balance = 0
-    for account in accounts:  
-        date = datetime(account.Starting_balance_date.year,account.Starting_balance_date.month,account.Starting_balance_date.day)
-        date_end= date.today()
-        account_balance = account.Starting_balance
-        while(date <= date_end):   
-            income = trans.objects.aggregate(total=Sum('amount', filter=Q(family_id=family_id, Accounts_id =account, IO ='income',
-                                                                              date=date)))['total'] or 0
-            transfer_in = trans.objects.aggregate(total=Sum('amount', filter=Q(family_id=family_id, Accounts_id =account,
-                                                                                   IO='transfer-in', 
-                                                                                   date=date)))['total'] or 0
-            transfer_out = trans.objects.aggregate(total=Sum('amount', filter=Q(family_id=family_id, Accounts_id =account,
-                                                                                    IO='transfer-out',
-                                                                                    date=date)))['total'] or 0
-        
-            expense = trans.objects.aggregate(total=Sum('amount', filter=Q(family_id=family_id, Accounts_id =account,
-                                                                               IO='expense', 
-                                                                               date=date)))['total'] or 0
-                
-            account_balance = account_balance + income + transfer_in - transfer_out - expense           
-            date = date +timedelta(days=1)  
-        account.Balance = round(account_balance,2)
-        total_account_balance += account_balance
-        account.save()
-    
-    return total_account_balance
+    return refresh_balances(accounts, Q(family_id=family_id))
          
 
 def fixed_fees_remaining_calc(family_id,year, month_no):
@@ -548,7 +521,7 @@ def current_balance_calc_dashboard(family_id):
 
 
 
-@login_required(login_url="/users/loginpage/")
+@login_required
 def family_dashboard_view(request):
     month_no = date.today().month
     month= month_dict[month_no]
@@ -565,7 +538,7 @@ def family_dashboard_view(request):
     }
     return render(request,"family/dashboard_family.html",context)
 
-@login_required(login_url="/users/loginpage/")
+@login_required
 def family_total_spent(request):
     year = date.today().year
     month_no = date.today().month
@@ -574,13 +547,13 @@ def family_total_spent(request):
     return JsonResponse(total_spent_calc(family_id.family_id,year,month_no), safe=False)
 
 
-@login_required(login_url="/users/loginpage/")
+@login_required
 def family_current_balance(request):
     user = request.user
     family_id = familyMemebers.objects.get(user_id=user)
     return JsonResponse(current_balance_calc_dashboard(family_id.family_id), safe=False)
 
-@login_required(login_url="/users/loginpage/")
+@login_required
 def family_fixed_fees_remaining(request):
     year = date.today().year
     month_no = date.today().month
@@ -589,7 +562,7 @@ def family_fixed_fees_remaining(request):
     return JsonResponse(fixed_fees_remaining_calc(family_id.family_id,year,month_no), safe=False)
 
 
-@login_required(login_url="/users/loginpage/")
+@login_required
 def family_this_month_status(request):
     year = date.today().year
     month_no = date.today().month
@@ -597,39 +570,39 @@ def family_this_month_status(request):
     family_id = familyMemebers.objects.get(user_id=user)
     return JsonResponse(this_month_status_calc(family_id.family_id,year,month_no), safe=False)
 
-@login_required(login_url="/users/loginpage/")
+@login_required
 def family_this_month_spent_trend(request):
     user = request.user
     family_id = familyMemebers.objects.get(user_id=user)
     return JsonResponse(spent_trend(family_id.family_id,date.today()), safe=False)
 
-@login_required(login_url="/users/loginpage/")
+@login_required
 def family_this_month_spent_percentage(request):
     user = request.user
     family_id = familyMemebers.objects.get(user_id=user)
     return JsonResponse(this_month_spent_percentage_calc(family_id.family_id,date.today()), safe=False)
 
 
-@login_required(login_url="/users/loginpage/")
+@login_required
 def family_this_month_trans(request):
     user = request.user
     family_id = familyMemebers.objects.get(user_id=user)
     return JsonResponse(this_month_trans_calc(family_id.family_id,date.today()), safe=False)
 
-@login_required(login_url="/users/loginpage/")
+@login_required
 def family_this_month_spent_percentage_inverse(request):
     user = request.user
     family_id = familyMemebers.objects.get(user_id=user)
     return JsonResponse(this_month_target_calc(family_id.family_id,date.today()), safe=False)
 
-@login_required(login_url="/users/loginpage/")
+@login_required
 def family_this_month_spent_sub_categ_percentage(request):
     user = request.user
     family_id = familyMemebers.objects.get(user_id=user)
     return JsonResponse(this_month_spent_sub_category_calc(family_id.family_id,date.today()), safe=False)
 
 ###################### monthly view family #######################
-def getMonthlyView(family_id):
+def getMonthlyView(family_id, year, month):
     monthly_view=[]   
     month_no = next(int(n) for n, m in month_dict.items() if m == month)
     d_s = datetime(year,month_no,1)
@@ -637,8 +610,7 @@ def getMonthlyView(family_id):
 
     categories = categories_table.objects.filter(family_id=family_id).exclude(categories_name__in=['credit card payment', 'refund or cashback','transfer','income'])
     
-    days_month = d_e - timedelta(days=1)
-    days_month = days_month.day
+    days_month = d_e.day
     for category in categories:
         
         category_spent_total = category_spent_sum(family_id,category,d_s,d_e)
@@ -666,7 +638,7 @@ def getMonthlyView(family_id):
     monthly_view.append({'category': "Monthly Total",'Total_spent': Total_month_spent , "Total_Target": Total_month_target, "Remianing": round(Total_ramaining,2), "Status": month_status})
     return monthly_view
 
-def category_spent_pichart(family_id):
+def category_spent_pichart(family_id, year, month):
     category_spent=[]   
     month_no = next(int(n) for n, m in month_dict.items() if m == month)
     d_s = datetime(year,month_no,1)
@@ -676,14 +648,14 @@ def category_spent_pichart(family_id):
     Total_month_spent = category_main_spent_sum(family_id,None,d_s,d_e)
     
     if Total_month_spent == 0:
-        return category_spent.append({'y': 100, 'name': "categories_name"})
+        return []
     
     for category in categories:   
         category_month_spent_total = round(category_main_spent_sum(family_id,category,d_s,d_e)*100/Total_month_spent,2)
         category_spent.append({'y': category_month_spent_total, 'name': category.category_name})
     return category_spent
 
-def category_pent_bar(family_id):
+def category_pent_bar(family_id, year, month):
     category_spent=[]   
     month_no = next(int(n) for n, m in month_dict.items() if m == month)
     d_s = datetime(year,month_no,1)
@@ -692,20 +664,20 @@ def category_pent_bar(family_id):
     Total_month_spent = category_main_spent_sum(family_id,None,d_s,d_e)
     
     if Total_month_spent == 0:
-        return category_spent.append({'label': "categories_name",'y': 100 })
+        return []
     for category in categories:   
         category_month_spent_total = round(category_main_spent_sum(family_id,category,d_s,d_e),2)
         category_spent.append({'label': category.category_name,'y': category_month_spent_total })
     return category_spent 
 
-def category_spent_bar_daily(family_id):
+def category_spent_bar_daily(family_id, year, month):
     category_spent=[]   
     month_no = next(int(n) for n, m in month_dict.items() if m == month)
     d_s = datetime(year,month_no,1)
     date = d_s
     d_e = d_s + relativedelta(months=1) - timedelta(days=1)
 
-    while(date < d_e):    
+    while(date <= d_e):    
         Total_daily_spent = round(spent_day_sum(family_id,date),2)
         datedisplay = date.strftime("%b/%d")
         category_spent.append({'y': Total_daily_spent, 'label': datedisplay})
@@ -727,7 +699,7 @@ def spent_day_sum(family_id,date):
     
     return round(category_spent_total,2) 
 
-def spentVstargetCalc(family_id):
+def spentVstargetCalc(family_id, year, month):
     month_no = next(int(n) for n, m in month_dict.items() if m == month)
     d_s = datetime(year,month_no,1)
     d_e = d_s + relativedelta(months=1) - timedelta(days=1)
@@ -736,7 +708,7 @@ def spentVstargetCalc(family_id):
     
     return [{"y": target, "label":"Target"} , {"y": actual_spent, "label":"Actual Spent" }]
 
-def incomeVsspentCalc(family_id):
+def incomeVsspentCalc(family_id, year, month):
     month_no = next(int(n) for n, m in month_dict.items() if m == month)
     d_s = datetime(year,month_no,1)
     d_e = d_s + relativedelta(months=1) - timedelta(days=1)
@@ -745,7 +717,7 @@ def incomeVsspentCalc(family_id):
     return [{"y": income, "label":"Income"} , {"y": actual_spent, "label":"Actual Spent" }]
 
 
-def savingVstargetCalc(family_id):
+def savingVstargetCalc(family_id, year, month):
     month_no = next(int(n) for n, m in month_dict.items() if m == month)
     d_s = datetime(year,month_no,1)
     d_e = d_s + relativedelta(months=1) - timedelta(days=1)
@@ -771,7 +743,7 @@ def target_saving_calc(family_id,d_s,d_e):
 
 
 
-def monthly_balance_trackCalc(family_id):
+def monthly_balance_trackCalc(family_id, year, month):
     
     accounts = Accounts.objects.filter(family_id=family_id, account_type__in = ['Chequing','Saving'])
     monthly_accounts_balance = 0
@@ -830,7 +802,7 @@ def monthly_balance_trackCalc(family_id):
     return monthly_account__balance_list
 
 
-def monthly_balance_tracker_fam(family_id):
+def monthly_balance_tracker_fam(family_id, year, month):
     accounts = Accounts.objects.filter(family_id=family_id, account_type__in = ['Chequing','Saving'])
     accounts_balance = 0
     account__balance_list = []
@@ -895,7 +867,7 @@ def monthly_balance_tracker_fam(family_id):
 
 
 
-@login_required(login_url="/users/loginpage/")
+@login_required
 def monthly_view(request):
     user = request.user
     # category_list = ["Overall"]
@@ -906,9 +878,6 @@ def monthly_view(request):
         # categories = categories_table.objects.filter(family_id=family_id).exclude(categories_name__in=['credit card payment', 'refund or cashback','transfer','income'])
         # for category in categories:
         #     category_list.append(category.categories_name)
-    global year
-    global month
-    global month_no
     year = date.today().year
     month_no = date.today().month
     month = month_dict[month_no]
@@ -944,9 +913,8 @@ def monthly_view(request):
     return render(request, 'family/monthly_family.html',  context)
 
 
-@login_required(login_url="/users/loginpage/")
+@login_required
 def category_get_view(request):
-    global category_view
     category_view ='Overall'
     if request.method=="POST":
         data = json.loads(request.body)
@@ -958,61 +926,61 @@ def category_get_view(request):
         return JsonResponse({'selected_category': category_view})
     
     
-@login_required(login_url="/users/loginpage/")
+@login_required
 def monthly_get(request):   
     user = request.user
     family_id = familyMemebers.objects.get(user_id=user) 
-    return JsonResponse(getMonthlyView(family_id.family_id), safe=False)
+    return JsonResponse(getMonthlyView(family_id.family_id, *selected_period(request)), safe=False)
 
-@login_required(login_url="/users/loginpage/")
+@login_required
 def category_spent(request):   
     user = request.user
     family_id = familyMemebers.objects.get(user_id=user)  
-    return JsonResponse(category_spent_pichart(family_id.family_id), safe=False)
+    return JsonResponse(category_spent_pichart(family_id.family_id, *selected_period(request)), safe=False)
     
     
-@login_required(login_url="/users/loginpage/")
+@login_required
 def category_spent_amounts(request):  
     user = request.user
     family_id = familyMemebers.objects.get(user_id=user)    
-    return JsonResponse(category_pent_bar(family_id.family_id), safe=False)
+    return JsonResponse(category_pent_bar(family_id.family_id, *selected_period(request)), safe=False)
 
 
-@login_required(login_url="/users/loginpage/")
+@login_required
 def category_spent_daily(request):
     user = request.user
     family_id = familyMemebers.objects.get(user_id=user)      
-    return JsonResponse(category_spent_bar_daily(family_id.family_id), safe=False)
+    return JsonResponse(category_spent_bar_daily(family_id.family_id, *selected_period(request)), safe=False)
 
 
-@login_required(login_url="/users/loginpage/")
+@login_required
 def spentvstarget(request):
     user = request.user
     family_id = familyMemebers.objects.get(user_id=user)  
-    return JsonResponse(spentVstargetCalc(family_id.family_id), safe=False)
+    return JsonResponse(spentVstargetCalc(family_id.family_id, *selected_period(request)), safe=False)
     
     
-@login_required(login_url="/users/loginpage/")
+@login_required
 def incomevsspent(request):
     user = request.user
     family_id = familyMemebers.objects.get(user_id=user)  
-    return JsonResponse(incomeVsspentCalc(family_id.family_id), safe=False)
+    return JsonResponse(incomeVsspentCalc(family_id.family_id, *selected_period(request)), safe=False)
     
     
-@login_required(login_url="/users/loginpage/")
+@login_required
 def savingvstarget(request):
     user = request.user
     family_id = familyMemebers.objects.get(user_id=user)  
-    return JsonResponse(savingVstargetCalc(family_id.family_id), safe=False)
+    return JsonResponse(savingVstargetCalc(family_id.family_id, *selected_period(request)), safe=False)
 
-@login_required(login_url="/users/loginpage/")
+@login_required
 def balance_track_monthly(request):
     user = request.user
     family_id = familyMemebers.objects.get(user_id=user)  
-    return JsonResponse(monthly_balance_trackCalc(family_id.family_id), safe=False)
+    return JsonResponse(monthly_balance_trackCalc(family_id.family_id, *selected_period(request)), safe=False)
 
 ################### Annual view family ##################
-def get_target_calc(family_id):
+def get_target_calc(family_id, year, month):
     
     target_list = []
 
@@ -1067,7 +1035,7 @@ def get_target_calc(family_id):
     return target_list
 
 
-def get_actual_calc(family_id):
+def get_actual_calc(family_id, year, month):
     
     actual_list = []
 
@@ -1086,7 +1054,7 @@ def get_actual_calc(family_id):
             category_dict[month_title] = round(actual_total_month,2)
             
         d_s = datetime(year, 1, 1)
-        d_e = datetime(year, 12, 1)
+        d_e = datetime(year, 12, 31)
 
         Category_actual_annual_total = trans.objects.aggregate(total=Sum('amount', filter=Q(family_id=family_id, IO='expense',category_id=category ,date__range=(d_s, d_e))))['total'] or 0
          
@@ -1128,7 +1096,7 @@ def get_actual_calc(family_id):
         category_dict[month_title] = round(actual_month_total,2)
         
     d_s = datetime(year, 1, 1)
-    d_e = datetime(year, 12, 1)       
+    d_e = datetime(year, 12, 31)       
     actual_total = trans.objects.aggregate(total=Sum('amount', filter=Q(family_id=family_id,IO='expense', date__range=(d_s, d_e))
                                                       & ~Q(category_id__categories_name__in=['credit card payment', 'refund or cashback','transfer','income'])))['total'] or 0     
     category_dict['Total_Actual'] = round(actual_total,2)
@@ -1154,7 +1122,7 @@ def get_actual_calc(family_id):
     
     return actual_list
 
-def annual_spentCalc(family_id):
+def annual_spentCalc(family_id, year, month):
     actual_list = []
     for month_no in range(1,13):
         d_s = datetime(year,month_no,1)
@@ -1164,7 +1132,7 @@ def annual_spentCalc(family_id):
         actual_list.append({"label": month_title, "y":actual_spent})
     return actual_list
 
-def annual_targetCalc(family_id):
+def annual_targetCalc(family_id, year, month):
     target_list = []
     for month_no in range(1,13):
         month = month_dict[month_no]
@@ -1175,7 +1143,7 @@ def annual_targetCalc(family_id):
         target_list.append({"label": month_title, "y":target})
     return target_list  
 
-def annual_incomeCalc(family_id):
+def annual_incomeCalc(family_id, year, month):
     income_list = []
     for month_no in range(1,13):
         d_s = datetime(year,month_no,1)
@@ -1186,7 +1154,7 @@ def annual_incomeCalc(family_id):
     return income_list
 
 
-def annual_saving_targetCalc(family_id):
+def annual_saving_targetCalc(family_id, year, month):
     saving_target_list = []
     for month_no in range(1,13):
         d_s = datetime(year,month_no,1)
@@ -1196,7 +1164,7 @@ def annual_saving_targetCalc(family_id):
         saving_target_list.append({"label":month_title, "y": target_saving} )       
     return saving_target_list
 
-def annual_savingCalc(family_id):
+def annual_savingCalc(family_id, year, month):
     saving_list = []
     for month_no in range(1,13):
         d_s = datetime(year,month_no,1)
@@ -1211,9 +1179,9 @@ def annual_savingCalc(family_id):
     return saving_list
 
 
-def annual_balance_trackCalc_fam(family_id):
+def annual_balance_trackCalc_fam(family_id, year, month):
     account__balance_list = []
-    balances = monthly_balance_tracker_fam(family_id)
+    balances = monthly_balance_tracker_fam(family_id, year, month)
     month_no = 1
     for month_no in range(1,13):
         month_title = month_dict_add[month_no]
@@ -1259,7 +1227,7 @@ def annual_balance_trackCalc_fam(family_id):
 
 
 
-def Expected_income_calc(family_id):
+def Expected_income_calc(family_id, year, month):
     Expected_income_list =[]      
     for month_no in range(1,13):
         d_s = datetime(year,month_no,1)
@@ -1271,7 +1239,7 @@ def Expected_income_calc(family_id):
      
     return Expected_income_list
 
-def Expected_Saving_calc(family_id):
+def Expected_Saving_calc(family_id, year, month):
     Expected_saving_list =[]   
     for month_no in range(1,13):
         d_s = datetime(year,month_no,1)
@@ -1286,10 +1254,9 @@ def Expected_Saving_calc(family_id):
     return Expected_saving_list
 
 
-@login_required(login_url="/users/loginpage/")
+@login_required
 def annual_target_view_fam(request):
     user = request.user
-    global year
     if familyMemebers.objects.filter(user_id=user).exists():  
         family_id = familyMemebers.objects.get(user_id=user)  
         family_id = family_id.family_id
@@ -1310,17 +1277,16 @@ def annual_target_view_fam(request):
     }  
     return render(request, 'family/annually_target_family.html', context)
 
-@login_required(login_url="/users/loginpage/")
+@login_required
 def annual_get_target(request):
     user = request.user
     family_id = familyMemebers.objects.get(user_id=user)  
-    return JsonResponse(get_target_calc(family_id.family_id), safe=False)
+    return JsonResponse(get_target_calc(family_id.family_id, *selected_period(request)), safe=False)
 
 
-@login_required(login_url="/users/loginpage/")
+@login_required
 def annual_actual_view_fam(request):
     user = request.user
-    global year
     if familyMemebers.objects.filter(user_id=user).exists():  
         family_id = familyMemebers.objects.get(user_id=user)  
         family_id = family_id.family_id
@@ -1344,63 +1310,63 @@ def annual_actual_view_fam(request):
     return render(request, 'family/annually_actual_family.html', context)
 
 
-@login_required(login_url="/users/loginpage/")
+@login_required
 def annual_get_actual(request):
     user = request.user
     family_id = familyMemebers.objects.get(user_id=user) 
-    return JsonResponse(get_actual_calc(family_id.family_id), safe=False)
+    return JsonResponse(get_actual_calc(family_id.family_id, *selected_period(request)), safe=False)
 
-@login_required(login_url="/users/loginpage/")
+@login_required
 def annual_spent(request):
     user = request.user
     family_id = familyMemebers.objects.get(user_id=user) 
-    return JsonResponse(annual_spentCalc(family_id.family_id), safe=False)
+    return JsonResponse(annual_spentCalc(family_id.family_id, *selected_period(request)), safe=False)
 
-@login_required(login_url="/users/loginpage/")
+@login_required
 def annual_target(request):
     user = request.user
     family_id = familyMemebers.objects.get(user_id=user) 
-    return JsonResponse(annual_targetCalc(family_id.family_id), safe=False)
+    return JsonResponse(annual_targetCalc(family_id.family_id, *selected_period(request)), safe=False)
 
-@login_required(login_url="/users/loginpage/")
+@login_required
 def annual_income(request):
     user = request.user
     family_id = familyMemebers.objects.get(user_id=user) 
-    return JsonResponse(annual_incomeCalc(family_id.family_id), safe=False)
+    return JsonResponse(annual_incomeCalc(family_id.family_id, *selected_period(request)), safe=False)
 
-@login_required(login_url="/users/loginpage/")
+@login_required
 def annual_saving_target(request):
     user = request.user
     family_id = familyMemebers.objects.get(user_id=user) 
-    return JsonResponse(annual_saving_targetCalc(family_id.family_id), safe=False)
+    return JsonResponse(annual_saving_targetCalc(family_id.family_id, *selected_period(request)), safe=False)
 
-@login_required(login_url="/users/loginpage/")
+@login_required
 def annual_saving(request):
     user = request.user
     family_id = familyMemebers.objects.get(user_id=user) 
-    return JsonResponse(annual_savingCalc(family_id.family_id), safe=False)
+    return JsonResponse(annual_savingCalc(family_id.family_id, *selected_period(request)), safe=False)
 
-@login_required(login_url="/users/loginpage/")
+@login_required
 def balance_track_annual_fam(request):
     user = request.user
     family_id = familyMemebers.objects.get(user_id=user) 
-    return JsonResponse(annual_balance_trackCalc_fam(family_id.family_id), safe=False)
+    return JsonResponse(annual_balance_trackCalc_fam(family_id.family_id, *selected_period(request)), safe=False)
 
-@login_required(login_url="/users/loginpage/")
+@login_required
 def Expected_income_get(request):
     user = request.user
     family_id = familyMemebers.objects.get(user_id=user) 
-    return JsonResponse(Expected_income_calc(family_id.family_id), safe=False)
+    return JsonResponse(Expected_income_calc(family_id.family_id, *selected_period(request)), safe=False)
 
-@login_required(login_url="/users/loginpage/")
+@login_required
 def Expected_Saving_get(request):
     user = request.user
     family_id = familyMemebers.objects.get(user_id=user) 
-    return JsonResponse(Expected_Saving_calc(family_id.family_id), safe=False)
+    return JsonResponse(Expected_Saving_calc(family_id.family_id, *selected_period(request)), safe=False)
 
 
 ################################# Goal Family ##########################
-@login_required(login_url="/users/loginpage/")
+@login_required
 def Saving_goal(request):
     user =request.user
     family_id = familyMemebers.objects.get(user_id=user) 
@@ -1416,23 +1382,18 @@ def Saving_goal(request):
     goal_name = ""
     
     if request.method == 'POST':
-        global Goal_id
         Goal_id = request.POST.get('Saving_goal')
         if not Goal_id:
             return redirect('Saving_goal_family')
+        request.session['selected_goal_id'] = Goal_id
         
         goal = SavingGoal.objects.get(family_id=family_id,id=Goal_id)
         goal_name = goal.Goal_name
         goal_target = goal.Goal
         goal_due_date = goal.due_date
         goal_created_on = goal.create_date
-        account_current_balance = goal.Account.Balance
-        Remaining = goal_target - account_current_balance
-        
-        if Remaining >= goal_target:
-            Remaining = 0
-        
-        status =Target_status(goal_due_date,today_date,goal_created_on,Remaining,goal_target)  
+        goal_target = goal_target or 0
+        account_current_balance, Remaining, status = goal_summary(goal, today_date)
     sympol = "$" 
     
     context={
@@ -1448,25 +1409,18 @@ def Saving_goal(request):
     }
     return render(request,"family/savingGoal_view_family.html",context)
 
-@login_required(login_url="/users/loginpage/")
+@login_required
 def saving_goal_progress(request):
     user = request.user
     family_id = familyMemebers.objects.get(user_id=user) 
-    return JsonResponse(saving_goal_progresscalc(family_id.family_id,Goal_id),safe=False)
+    return JsonResponse(saving_goal_progresscalc(family_id.family_id, request.session.get('selected_goal_id')),safe=False)
 
 
-def saving_goal_progresscalc(family_id,goal_id):
-    if goal_id:
-        goal = SavingGoal.objects.get(family_id=family_id,id=Goal_id)
-        goal_target = goal.Goal
-        account_current_balance = goal.Account.Balance
-        Remaining = goal_target - account_current_balance
-        
-        account_current_balance_perc = account_current_balance*100/goal_target
-        Remaining_perc = Remaining*100/goal_target
-    
-        return [{'y': account_current_balance_perc, 'label': 'Current balabce'}, {'y': Remaining_perc, 'label': 'Remaining'}]
-    return 
+def saving_goal_progresscalc(family_id, goal_id):
+    if not goal_id:
+        return []
+    goal = SavingGoal.objects.filter(family_id=family_id, id=goal_id).first()
+    return goal_progress(goal) if goal else []
 
     
 def Target_status(goal_due_date,today_date,goal_created_on,Remaining,goal_target):
@@ -1484,12 +1438,12 @@ def Target_status(goal_due_date,today_date,goal_created_on,Remaining,goal_target
 
 ##########################family transactions############################
 
-@login_required(login_url="/users/loginpage/")
+@login_required
 def trans_view_family(request):
     return render(request,'family/trans.html',{"isfamily":True})
 
 
-@login_required(login_url="/users/loginpage/")
+@login_required
 def trans_get_family(request):
     user = request.user
     family_id = familyMemebers.objects.get(user_id=user)

@@ -8,6 +8,7 @@ from django.shortcuts import render
 from datetime import datetime, timedelta
 from trans.models import trans
 from django.db.models import Q, Sum
+from accounts.balance import refresh_balances
 from family.models import familyMemebers
 
 # Create your views here.
@@ -42,7 +43,7 @@ banks_in_canada = [
 
         
 
-@login_required(login_url="/users/loginpage/")
+@login_required
 def add_account(request):
     if request.user.is_authenticated:
             user = request.user
@@ -115,7 +116,7 @@ def add_account(request):
     return render(request, 'account/account.html',{'Banks':Banks, 'accounts':accounts,'isfamily':isfamily})
 
 
-@login_required(login_url="/users/loginpage/")
+@login_required
 def add_bank(request):
     user = request.user
     if familyMemebers.objects.filter(user_id=user).exists():
@@ -138,7 +139,7 @@ def add_bank(request):
     return render(request, 'account/banks.html',{"isfamily":isfamily})
 
 
-@login_required(login_url="/users/loginpage/")
+@login_required
 def get_banks(request):
     user = request.user
     Banks = Bank.objects.filter(user_id=user)
@@ -147,7 +148,7 @@ def get_banks(request):
         bank_list.append({'Bank': bank.Bank, 'Bank_id':bank.id})
     return JsonResponse(bank_list, safe=False)
 
-@login_required(login_url="/users/loginpage/")
+@login_required
 def update_banks(request):
     user = request.user
     if request.method == 'PUT':
@@ -162,7 +163,7 @@ def update_banks(request):
         return JsonResponse({'status': 'updated','newValue':newvalue})
     return JsonResponse({"error":"invalid method"})
 
-@login_required(login_url="/users/loginpage/")
+@login_required
 def delete_banks(request):
     user = request.user
     if request.method == 'DELETE':
@@ -179,7 +180,7 @@ def delete_banks(request):
         return JsonResponse({'status': 'deleted'})
     return JsonResponse({'error': 'Invalid method'}, status=405)   
 
-@login_required(login_url="/users/loginpage/")
+@login_required
 def get_accounts(request):
     user = request.user
     accounts = Accounts.objects.filter(user_id=user)
@@ -190,7 +191,7 @@ def get_accounts(request):
                               'account_balance_start_date':account.Starting_balance_date,'account_id':account.id})
     return JsonResponse(accounts_list, safe=False)
 
-@login_required(login_url="/users/loginpage/")
+@login_required
 
 def bank_get(request):
     user = request.user
@@ -200,11 +201,11 @@ def bank_get(request):
         bank_list.append(bank.Bank)
     return JsonResponse(bank_list, safe=False)
 
-@login_required(login_url="/users/loginpage/")
+@login_required
 def accounttype_get(request):
     return JsonResponse(accounts, safe=False)
 
-@login_required(login_url="/users/loginpage/")
+@login_required
 def accountname_update(request):
     user = request.user
     if request.method == 'PUT':
@@ -219,7 +220,7 @@ def accountname_update(request):
         return JsonResponse({'status': 'updated','newValue':newvalue})
     return JsonResponse({"error":"invalid method"})
 
-@login_required(login_url="/users/loginpage/")
+@login_required
 def accounttype_update(request):
     user = request.user
     if request.method == 'PUT':
@@ -234,7 +235,7 @@ def accounttype_update(request):
         return JsonResponse({'status': 'updated','newValue':newvalue})
     return JsonResponse({"error":"invalid method"})
 
-@login_required(login_url="/users/loginpage/")
+@login_required
 def accountnumber_update(request):
     user = request.user
     if request.method == 'PUT':
@@ -249,7 +250,7 @@ def accountnumber_update(request):
         return JsonResponse({'status': 'updated','newValue':newvalue})
     return JsonResponse({"error":"invalid method"})
 
-@login_required(login_url="/users/loginpage/")
+@login_required
 def accountbalancestart_update(request):
     user = request.user
     if request.method == 'PUT':
@@ -264,7 +265,7 @@ def accountbalancestart_update(request):
         return JsonResponse({'status': 'updated','newValue':newvalue})
     return JsonResponse({"error":"invalid method"})
 
-@login_required(login_url="/users/loginpage/")
+@login_required
 def accountbalance_update(request):
     user = request.user
     if request.method == 'PUT':
@@ -279,7 +280,7 @@ def accountbalance_update(request):
         return JsonResponse({'status': 'updated','newValue':newvalue})
     return JsonResponse({"error":"invalid method"})
 
-@login_required(login_url="/users/loginpage/")
+@login_required
 def account_date_update(request):
     user = request.user
     if request.method == 'PUT':
@@ -300,7 +301,7 @@ def account_date_update(request):
         return JsonResponse({'status': 'updated','newValue':newvalue})
     return JsonResponse({"error":"invalid method"})
 
-@login_required(login_url="/users/loginpage/")
+@login_required
 def bank_update(request):
     user = request.user
     if request.method == 'PUT':
@@ -316,7 +317,7 @@ def bank_update(request):
         return JsonResponse({'status': 'updated','newValue':newvalue})
     return JsonResponse({"error":"invalid method"})
 
-@login_required(login_url="/users/loginpage/")
+@login_required
 def delete_accounts(request):
     user = request.user
     if request.method == 'DELETE':
@@ -327,46 +328,12 @@ def delete_accounts(request):
             update.delete()
         except:
             for id in target_id:
-                update = Accounts.objects.get(id=id)
+                update = Accounts.objects.get(user_id=user,id=id)
                 update.delete()
         return JsonResponse({'status': 'deleted'})
     return JsonResponse({'error': 'Invalid method'}, status=405)   
 
 def update_account_balance(user):
-    try: 
-        accounts = Accounts.objects.filter(user_id=user, account_type__in = ['Chequing','Saving'])
-    except Exception:
-            return
-
-    account_balance = 0
-    total_account_balance = 0
-    for account in accounts: 
-        try: 
-            date = datetime(account.Starting_balance_date.year,account.Starting_balance_date.month,account.Starting_balance_date.day)
-        except Exception:
-            return
-            
-        date_end= date.today()
-        account_balance = account.Starting_balance
-        while(date <= date_end):   
-            income = trans.objects.aggregate(total=Sum('amount', filter=Q(user_id=user, Accounts_id =account, IO ='income',
-                                                                              date=date)))['total'] or 0
-            transfer_in = trans.objects.aggregate(total=Sum('amount', filter=Q(user_id=user, Accounts_id =account,
-                                                                                   IO='transfer-in', 
-                                                                                   date=date)))['total'] or 0
-            transfer_out = trans.objects.aggregate(total=Sum('amount', filter=Q(user_id=user, Accounts_id =account,
-                                                                                    IO='transfer-out',
-                                                                                    date=date)))['total'] or 0
-        
-            expense = trans.objects.aggregate(total=Sum('amount', filter=Q(user_id=user, Accounts_id =account,
-                                                                               IO='expense', 
-                                                                               date=date)))['total'] or 0
-                
-            account_balance = account_balance + income + transfer_in - transfer_out - expense           
-            date = date +timedelta(days=1)  
-        account.Balance = round(account_balance,2)
-        total_account_balance += account_balance
-        account.save()
-    
-    return total_account_balance
+    accounts = Accounts.objects.filter(user_id=user, account_type__in = ['Chequing','Saving'])
+    return refresh_balances(accounts, Q(user_id=user))
          

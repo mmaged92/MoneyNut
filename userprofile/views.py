@@ -211,7 +211,7 @@ countries = [
 
 
 
-@login_required(login_url="/users/loginpage/")
+@login_required
 def profile_view(request):
     user = request.user
     userprofile = UserProfile.objects.get(user_id = user)
@@ -235,7 +235,7 @@ def profile_view(request):
     }
     return render(request,'userprofile/profile.html',context)
 
-@login_required(login_url="/users/loginpage/")
+@login_required
 def user_update(request):
     
     if request.method =='PUT':
