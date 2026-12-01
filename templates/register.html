@@ -75,6 +75,15 @@
             </div>
           </div>
         </div>
+        {% if request.GET.invite_only %}
+        <div class="row alert alert-warning alert-dismissible fade show" role="alert">
+          <div class = "col-auto">
+              Sign-up is <strong>by invitation only</strong>.
+              Use the same email address your family invitation was sent to.
+            <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+          </div>
+        </div>
+        {% endif %}
         {% if request.GET.failed %}
   
         <div class="row alert alert-danger alert-dismissible fade show" role="alert">

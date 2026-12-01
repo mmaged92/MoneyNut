@@ -1,7 +1,9 @@
-from django.shortcuts import render, redirect
+from django.shortcuts import render, redirect, get_object_or_404
+from django.db import transaction as db_transaction
 from .models import trans, categorization,FileMapping
 import csv
-from django.http import JsonResponse
+from decimal import Decimal
+from budgetapp.jsonresponse import JsonResponse
 from target.models import categories_table, main_category
 from accounts.models import Bank, Accounts
 from datetime import datetime, timedelta
@@ -12,6 +14,9 @@ from django.contrib import messages
 import io
 from datetime import datetime
 from family.models import familyMemebers
+import logging
+
+logger = logging.getLogger(__name__)
 
 
 # file_path = 'C:/Users/mahmo/OneDrive/Desktop/Budget/keyword.csv'
@@ -27,7 +32,39 @@ ios = ['income', 'expense', 'credit card payment', 'refund or cashback', 'transf
 card_types = ['Credit' , 'Debit']
 accounts = ['Chequing', ' Saving', 'Credit']
 
-@login_required(login_url="/users/loginpage/")
+DATE_FORMATS = ["%m/%d/%Y", "%Y-%m-%d", "%m/%d/%y", "%Y/%m/%d", "%m-%d-%Y",
+                "%b %d, %Y", "%d-%b-%Y", "%d %b %Y", "%B %d, %Y"]
+
+
+def match_keyword(keywords, description):
+    """First keyword whose text appears in the transaction description."""
+    text = (description or "").lower()
+    for kw in keywords:
+        if kw.keyword and kw.keyword.lower() in text:
+            return kw
+    return None
+
+
+def parse_amount(value):
+    """'$1,234.50' -> Decimal('1234.50'), '(12.00)' -> Decimal('-12.00'), '' -> None."""
+    value = (value or "").strip().replace("$", "").replace(",", "").replace(" ", "")
+    if not value:
+        return None
+    if value.startswith("(") and value.endswith(")"):
+        value = "-" + value[1:-1]
+    return Decimal(value).quantize(Decimal('0.01'))
+
+
+def parse_date(value):
+    value = (value or "").strip()
+    for fmt in DATE_FORMATS:
+        try:
+            return datetime.strptime(value, fmt).date()
+        except ValueError:
+            continue
+    raise ValueError(f"Unrecognised date: {value!r}")
+
+@login_required
 def trans_add(request):
     user = request.user
     if familyMemebers.objects.filter(user_id=user).exists():
@@ -53,162 +90,107 @@ def trans_add(request):
             card_type = request.POST.get('card_type')
             account_name = request.POST.get('account_name')
             
-            file_path = request.FILES['file_path']
-            
+            file_path = request.FILES.get('file_path')
+
             if not file_path or not account_name or not card_type:
                 return redirect("trans_page")
 
-            decoded_file = file_path.read().decode('utf-8-sig').splitlines()
-            reader = csv.DictReader(decoded_file)
-            rows = list(reader)
-
-            account_id = Accounts.objects.get(user_id = user, account_name=account_name)
-            if FileMapping.objects.filter(account_id=account_id).exists():
-                file_mapping = FileMapping.objects.get(account_id=account_id)
-                Date_column_name = file_mapping.Date_header_name
-                Description_column_name = file_mapping.Description_header_name
-                Amount_column_name = file_mapping.Amount_header_name
-            else:
-                return redirect('/trans/?mapping_required=1')
-            
-            amount_inversed = False
-            
-        # file_path = 'C:/Users/mahmo/OneDrive/Desktop/Budget/Scotia_Momentum_VISA_card_4023_092825.csv'
             try:
-                # with open(file_path, newline='') as csvfile:
-                #     reader = csv.DictReader(csvfile)
-                for row in rows:
-                    line = 1
-                    if line == 1:
-                        try:
-                            row[Amount_column_name]
-                            row[Description_column_name]
-                            row[Date_column_name]
-                        except Exception:
-                            return redirect('/trans/?check_mapping=1')
-                        line += 1
-                    
-                    # print(row[Amount_column_name])
-                    amount  = row[Amount_column_name] if row[Amount_column_name].strip() != '' else 0.0
-                    try:
-                        amount =float(amount)
-                    except Exception:
-                        amount = amount.replace("$", "").replace(",", "")
-                        amount = float(amount) 
-                    if card_type == 'Credit' and amount > 0 and ('thank you' in row[Description_column_name].lower()  or 'payment' in row[Description_column_name].lower()):
-                        amount_inversed = True
-                        break
-                
-                      
-                for row in rows:
-                        amount = row[Amount_column_name]
-                        try:
-                            amount =float(amount)
-                        except Exception:
-                            amount = amount.replace("$", "").replace(",", "")
-                            amount =float(amount)
-                        keywords = categorization.objects.filter(user_id=user)
-                        matched = False
-                        
-                        for keyword in keywords:
-                            if keyword.keyword.lower() in row[Description_column_name].lower():
-                                matched =True
-                                break
-                        
-                        if matched:
-                            category = keyword.category_id
-                            category_main = keyword.category_id.main_category_id
-                        else:
-                            category_name = categories_table.objects.get(user_id=user,categories_name='unassigned')
-                            category = category_name  
-                            category_main = main_category.objects.get(user_id=user,category_name='unassigned')
-                            
+                rows = list(csv.DictReader(file_path.read().decode('utf-8-sig').splitlines()))
+            except UnicodeDecodeError:
+                return redirect('/trans/?file_upload_fail=1')
 
-                        
-                        
-                        if card_type == 'Credit' and ('thank you' in row[Description_column_name].lower() or 'payment' in row[Description_column_name].lower()):
-                            category = 'credit card payment'
-                            category_main = 'credit card payment'
-                            category_main = main_category.objects.get(user_id=user,category_name=category_main)
-                            category = categories_table.objects.get(user_id=user,categories_name=category)
+            account_id = Accounts.objects.filter(user_id=user, account_name=account_name).first()
+            if account_id is None:
+                return redirect("trans_page")
+            file_mapping = FileMapping.objects.filter(account_id=account_id).first()
+            if file_mapping is None:
+                return redirect('/trans/?mapping_required=1')
+            Date_column_name = file_mapping.Date_header_name
+            Description_column_name = file_mapping.Description_header_name
+            Amount_column_name = file_mapping.Amount_header_name
+
+            if rows and not all(c in rows[0] for c in (Date_column_name, Description_column_name, Amount_column_name)):
+                return redirect('/trans/?check_mapping=1')
+
+            def cats(sub_name, main_name):
+                return (categories_table.objects.get(user_id=user, categories_name=sub_name),
+                        main_category.objects.get(user_id=user, category_name=main_name))
+
+            def is_card_payment(text):
+                return 'thank you' in text or 'payment' in text
+
+            try:
+                # Parse everything first so a bad row stops the import before anything is saved.
+                parsed = []
+                for row in rows:
+                    amount = parse_amount(row[Amount_column_name])
+                    if amount is None:
+                        continue  # blank amount (e.g. pending hold): nothing to record
+                    parsed.append((row[Description_column_name], parse_date(row[Date_column_name]), amount))
+
+                # Some credit-card exports show purchases as negative and payments as positive.
+                amount_inversed = card_type == 'Credit' and any(
+                    amount > 0 and is_card_payment(desc.lower()) for desc, _, amount in parsed)
+
+                keywords = list(categorization.objects.filter(user_id=user).select_related('category_id__main_category_id'))
+                unassigned = cats('unassigned', 'unassigned')
+
+                with db_transaction.atomic():
+                    for description, date, amount in parsed:
+                        text = description.lower()
+                        match = match_keyword(keywords, description)
+                        if match and match.category_id:
+                            category, category_main = match.category_id, match.category_id.main_category_id
+                        else:
+                            category, category_main = unassigned
+
+                        if card_type == 'Credit' and is_card_payment(text):
+                            category, category_main = cats('credit card payment', 'credit card payment')
                             IO = 'credit card payment'
-                        elif card_type == 'Credit' and amount < 0 and amount_inversed == False:
-                            category = 'refund or cashback'
-                            category_main = 'cashback'
-                            category_main = main_category.objects.get(user_id=user,category_name=category_main)
-                            category = categories_table.objects.get(user_id=user,categories_name=category)
+                        elif card_type == 'Credit' and amount < 0 and not amount_inversed:
+                            category, category_main = cats('refund or cashback', 'cashback')
                             IO = 'income'
-                        elif card_type == 'Credit' and amount > 0 and amount_inversed == False:
+                        elif card_type == 'Credit' and amount > 0 and not amount_inversed:
                             IO = 'expense'
-                        elif card_type == 'Credit' and amount > 0 and amount_inversed == True:
-                            category = 'refund or cashback'
-                            category_main = 'cashback'
-                            category_main = main_category.objects.get(user_id=user,category_name=category_main)
-                            category = categories_table.objects.get(user_id=user,categories_name=category)
+                        elif card_type == 'Credit' and amount > 0 and amount_inversed:
+                            category, category_main = cats('refund or cashback', 'cashback')
                             IO = 'income'
-                        elif card_type == 'Credit' and amount < 0 and amount_inversed == True:
+                        elif card_type == 'Credit' and amount < 0 and amount_inversed:
                             IO = 'expense'
-                        elif card_type == 'Debit' and ('visa' in row[Description_column_name].lower() or 'mastercard' in row[Description_column_name].lower() or 'neo' in row[Description_column_name].lower() ):
+                        elif card_type == 'Debit' and ('visa' in text or 'mastercard' in text or 'neo' in text):
                             IO = 'expense'
-                            category = 'credit card payment'
-                            category_main = 'credit card payment'
-                            category_main = main_category.objects.get(user_id=user,category_name=category_main)
-                            category = categories_table.objects.get(user_id=user,categories_name=category)
-                        elif card_type == 'Debit' and amount < 0 and 'e-transfer' in row[Description_column_name].lower():
+                            category, category_main = cats('credit card payment', 'credit card payment')
+                        elif card_type == 'Debit' and amount < 0 and 'e-transfer' in text:
                             IO = 'expense'
-                            category = 'unassigned'
-                            category_main = main_category.objects.get(user_id=user,category_name='unassigned')
-                            category = categories_table.objects.get(user_id=user,categories_name=category) 
-                        elif card_type == 'Debit' and amount > 0 and 'e-transfer' in row[Description_column_name].lower():
+                            category, category_main = unassigned
+                        elif card_type == 'Debit' and amount > 0 and 'e-transfer' in text:
                             IO = 'income'
-                            category = 'income'
-                            category_main = 'income'
-                            category_main = main_category.objects.get(user_id=user,category_name=category_main)
-                            category = categories_table.objects.get(user_id=user,categories_name=category) 
-                            print(10, category.categories_name)
-                        elif card_type == 'Debit' and amount < 0 and 'transfer' in row[Description_column_name].lower() and 'e-transfer' not in row[Description_column_name].lower() :
+                            category, category_main = cats('income', 'income')
+                        elif card_type == 'Debit' and amount < 0 and 'transfer' in text:
                             IO = 'transfer-out'
-                            category = 'transfer'
-                            category_main = 'transfer'
-                            category_main = main_category.objects.get(user_id=user,category_name=category_main)
-                            category = categories_table.objects.get(user_id=user,categories_name=category) 
-                            print(11, category.categories_name)
-                        elif card_type == 'Debit' and amount > 0 and 'transfer' in row[Description_column_name].lower() and 'e-transfer' not in row[Description_column_name].lower() :
+                            category, category_main = cats('transfer', 'transfer')
+                        elif card_type == 'Debit' and amount > 0 and 'transfer' in text:
                             IO = 'transfer-in'
-                            category = 'transfer'
-                            category_main = 'transfer'
-                            category_main = main_category.objects.get(user_id=user,category_name=category_main)
-                            category = categories_table.objects.get(user_id=user,categories_name=category) 
-                            print(12, category.categories_name)
-                            
+                            category, category_main = cats('transfer', 'transfer')
                         elif card_type == 'Debit' and amount < 0:
                             IO = 'expense'
                         else:
                             IO = 'income'
-                            category = 'income'
-                            category_main = 'income'
-                            category_main = main_category.objects.get(user_id=user,category_name=category_main)
-                            category = categories_table.objects.get(user_id=user,categories_name=category) 
-                        
-                        try:
-                            date = datetime.strptime(row[Date_column_name], "%m/%d/%Y")
-                            date = date.strftime("%Y-%m-%d")
-                        except ValueError:
-                            date = row[Date_column_name]
-                        
-                        
-                        if not trans.objects.filter(user_id=user,description=row[Description_column_name],date=date,amount=abs(amount), category_id = category, main_category_id=category_main, IO = IO, Accounts_id= account_id).exists():
-                            trans.objects.create(user_id=user,description=row[Description_column_name],date=date,amount=abs(amount), category_id = category,main_category_id=category_main, IO = IO, Accounts_id= account_id, family_id=family_id)
-                        print(row[Description_column_name], date, amount)
-                        print("Success")
+                            category, category_main = cats('income', 'income')
+
+                        # Skip rows already imported (same file uploaded twice, overlapping statements).
+                        fields = dict(user_id=user, description=description, date=date, amount=abs(amount),
+                                      category_id=category, main_category_id=category_main, IO=IO,
+                                      Accounts_id=account_id)
+                        if not trans.objects.filter(**fields).exists():
+                            trans.objects.create(family_id=family_id, **fields)
                 return redirect('/trans/?file_upload_success=1')
             except Exception:
-                print(row[Description_column_name], date, amount)
-              
-                print("fail")
+                logger.exception("CSV import failed for user %s", user.pk)
                 return redirect('/trans/?file_upload_fail=1')
-            
-            
+
+
         if input_type =='single_entry':  
             user = request.user
             description = request.POST.get('description')
@@ -249,12 +231,12 @@ def trans_add(request):
                 }      
     return render(request, 'trans/trans.html', context)
 
-@login_required(login_url="/users/loginpage/")
+@login_required
 def trans_edit(request):
     print(request)
     return JsonResponse({}, status=405)
 
-@login_required(login_url="/users/loginpage/")
+@login_required
 def trans_all(request):
     user = request.user
     transactions = trans.objects.filter(user_id=user)
@@ -281,7 +263,7 @@ def trans_all(request):
                                   "Bank":transaction.Accounts_id.Bank.Bank,"category_id":transaction.category_id.id, "transaction_id":transaction.id, "Account_id":transaction.Accounts_id.id})
     return JsonResponse(transactions_list, safe=False)
 
-@login_required(login_url="/users/loginpage/")
+@login_required
 
 def trans_view(request):
     user= request.user
@@ -293,7 +275,7 @@ def trans_view(request):
     
     return render(request, 'trans/view.html',{"isfamily":isfamily})
 
-@login_required(login_url="/users/loginpage/")
+@login_required
 def Account_get(request):
     user = request.user
     accounts = Accounts.objects.filter(user_id=user)
@@ -303,47 +285,35 @@ def Account_get(request):
     return JsonResponse(account_list, safe=False)
 
 
-@login_required(login_url="/users/loginpage/")
+@login_required
 def IO_get(request):
     return JsonResponse(ios, safe=False)
 
-@login_required(login_url="/users/loginpage/")
+@login_required
 def description_update(request):
     if request.method =='PUT':
         data = json.loads(request.body)
         new_value = data.get('new_value')
         transaction_id = data.get('transaction_id')
-        update_value = trans.objects.get(id=transaction_id)
+        update_value = get_object_or_404(trans, user_id=request.user, id=transaction_id)
         update_value.description = new_value
         update_value.save()
         return JsonResponse({'status': 'updated', 'new_value': new_value})
     return JsonResponse({'error': 'Invalid method'}, status=405)
 
-@login_required(login_url="/users/loginpage/")
-def date_update(request):
-    if request.method =='PUT':
-        data = json.loads(request.body)
-        new_value = data.get('new_value')
-        transaction_id = data.get('transaction_id')
-        update_value = trans.objects.get(id=transaction_id)
-        update_value.date = new_value
-        update_value.save()
-        return JsonResponse({'status': 'updated', 'new_value': new_value})
-    return JsonResponse({'error': 'Invalid method'}, status=405)
-
-@login_required(login_url="/users/loginpage/")
+@login_required
 def amount_update(request):
     if request.method =='PUT':
         data = json.loads(request.body)
         new_value = data.get('new_value')
         transaction_id = data.get('transaction_id')
-        update_value = trans.objects.get(id=transaction_id)
+        update_value = get_object_or_404(trans, user_id=request.user, id=transaction_id)
         update_value.amount = new_value
         update_value.save()
         return JsonResponse({'status': 'updated', 'new_value': new_value})
     return JsonResponse({'error': 'Invalid method'}, status=405)
 
-@login_required(login_url="/users/loginpage/")
+@login_required
 def category_update(request):
     user=request.user
     if request.method =='PUT':
@@ -352,21 +322,21 @@ def category_update(request):
         new_value = data.get('new_value')
         transaction_id = data.get('transaction_id')
         
-        update_value = trans.objects.get(id=transaction_id)
+        update_value = get_object_or_404(trans, user_id=request.user, id=transaction_id)
         new_category_id = categories_table.objects.get(user_id=user,categories_name=new_value)
         update_value.category_id = new_category_id
         update_value.main_category_id = new_category_id.main_category_id
-        if new_value == 'income':
-            IO = 'income'
-            update_value.IO = IO
-        if new_value not in ['income', 'transfer']:
-            IO = 'expense'
-            update_value.IO = IO
+        if new_value in ('income', 'refund or cashback'):
+            update_value.IO = 'income'
+        elif new_value not in ('transfer', 'credit card payment'):
+            # transfers and card payments keep their direction (in/out, debit/credit side)
+            update_value.IO = 'expense'
         update_value.save()
-        return JsonResponse({'status': 'updated', 'new_value': new_value, 'main_cat':new_category_id.main_category_id.category_name})
+        main_cat = new_category_id.main_category_id
+        return JsonResponse({'status': 'updated', 'new_value': new_value, 'main_cat': main_cat.category_name if main_cat else ''})
     return JsonResponse({'error': 'Invalid method'}, status=405)
 
-@login_required(login_url="/users/loginpage/")
+@login_required
 def IO_update(request):
     
     if request.method =='PUT':
@@ -374,20 +344,22 @@ def IO_update(request):
         data = json.loads(request.body)
         new_value = data.get('new_value')
         transaction_id = data.get('transaction_id')
-        update_value = trans.objects.get(id=transaction_id)
+        update_value = get_object_or_404(trans, user_id=request.user, id=transaction_id)
         update_value.IO = new_value
+        category = None
         if new_value == 'income':
-            category = categories_table.objects.get(user_id=user,categories_name="income")
-            update_value.category_id = category
+            category = categories_table.objects.filter(user_id=user,categories_name="income").first()
         if new_value == 'expense':
-            category = categories_table.objects.get(user_id=user,categories_name="unassigned")
+            category = categories_table.objects.filter(user_id=user,categories_name="unassigned").first()
+        if category:
             update_value.category_id = category
+            update_value.main_category_id = category.main_category_id
         update_value.save()
 
         return JsonResponse({'status': 'updated', 'new_value': new_value})
     return JsonResponse({'error': 'Invalid method'}, status=405)
 
-@login_required(login_url="/users/loginpage/")
+@login_required
 def account_update(request):
     if request.method =='PUT':
         user = request.user
@@ -396,14 +368,14 @@ def account_update(request):
         new_value = data.get('new_value')
         transaction_id = data.get('transaction_id')
 
-        update_value = trans.objects.get(id=transaction_id)
+        update_value = get_object_or_404(trans, user_id=request.user, id=transaction_id)
         new_account_id = Accounts.objects.get(user_id=user,account_name=new_value)
         update_value.Accounts_id = new_account_id
         update_value.save()
         return JsonResponse({'status': 'updated', 'new_value': new_value})
     return JsonResponse({'error': 'Invalid method'}, status=405)
 
-@login_required(login_url="/users/loginpage/")
+@login_required
 def date_update(request):
     if request.method =='PUT':
         user = request.user
@@ -411,31 +383,26 @@ def date_update(request):
         new_value = data.get('new_value')
         transaction_id = data.get('transaction_id')
 
-        update_value = trans.objects.get(id=transaction_id)
+        update_value = get_object_or_404(trans, user_id=request.user, id=transaction_id)
         update_value.date = new_value
         update_value.save()
         return JsonResponse({'status': 'updated', 'new_value': new_value})
     return JsonResponse({'error': 'Invalid method'}, status=405)
 
-@login_required(login_url="/users/loginpage/")
+@login_required
 def transaction_delete(request):
     if request.method == 'DELETE':
         data = json.loads(request.body)
         # print(data)
         transaction_id = data.get('transaction_id')
 
-        try:
-            trans_delete = trans.objects.get(id=transaction_id)
-            trans_delete.delete()
-        except:
-            for id in transaction_id:
-                trans_delete = trans.objects.get(id=id)
-                trans_delete.delete()
+        ids = transaction_id if isinstance(transaction_id, list) else [transaction_id]
+        trans.objects.filter(user_id=request.user, id__in=ids).delete()
 
         return JsonResponse({'status': 'deleted', 'keyword_id': transaction_id})
     return JsonResponse({'error': 'Invalid method'}, status=405)
 
-@login_required(login_url="/users/loginpage/")
+@login_required
 def keyword_insert(request):
     user = request.user
     if familyMemebers.objects.filter(user_id=user).exists():
@@ -449,7 +416,7 @@ def keyword_insert(request):
         if not keyword or not category_id:
             return redirect("keyword")
         if keyword and category_id:
-            category_id = categories_table.objects.get(id=category_id)
+            category_id = get_object_or_404(categories_table, user_id=user, id=category_id)
             if not categorization.objects.filter(user_id=user,keyword=keyword, category_id = category_id).exists():    
                 categorization.objects.create(user_id=user,keyword=keyword, category_id = category_id,family_id=family_id)
         else:
@@ -465,7 +432,7 @@ def keyword_insert(request):
 
     return render(request, 'trans/keyword.html', { 'category_list' : category_list,"isfamily":isfamily})
 
-@login_required(login_url="/users/loginpage/")
+@login_required
 def keyword_all(request):
     user = request.user
     keywords = categorization.objects.filter(user_id=user)
@@ -475,36 +442,33 @@ def keyword_all(request):
 
     return JsonResponse(keywords_dic, safe=False)
 
-@login_required(login_url="/users/loginpage/")
+@login_required
 def keyword_delete(request):
     if request.method == 'DELETE':
         data = json.loads(request.body)
         keyword_id = data.get('keyword_id')
-        print(type(keyword_id))
-        try:
-            category_delete = categorization.objects.get(id=keyword_id)
-            category_delete.delete()
-        except:
-            for id in keyword_id:
-                category_delete = categorization.objects.get(id=id)
-                category_delete.delete()
         user = request.user
-        transactions = trans.objects.filter(user_id=user)
-        for transaction in transactions:
-            description = transaction.description
-            try:
-                category_name = categorization.objects.get(user_id=user,keyword__contains=description)
-                category = category_name.category_id
-                transaction.category_id = category
+        ids = keyword_id if isinstance(keyword_id, list) else [keyword_id]
+        deleted = list(categorization.objects.filter(user_id=user, id__in=ids))
+        categorization.objects.filter(user_id=user, id__in=ids).delete()
+
+        # Only re-check transactions that this keyword had categorised;
+        # everything else (including manual choices) is left alone.
+        remaining = list(categorization.objects.filter(user_id=user))
+        unassigned = categories_table.objects.filter(user_id=user, categories_name='unassigned').first()
+        for kw in deleted:
+            affected = trans.objects.filter(user_id=user, category_id=kw.category_id,
+                                            description__icontains=kw.keyword)
+            for transaction in affected:
+                match = match_keyword(remaining, transaction.description)
+                new_category = match.category_id if match else unassigned
+                transaction.category_id = new_category
+                transaction.main_category_id = new_category.main_category_id if new_category else None
                 transaction.save()
-            except Exception:
-                category = None   
-                transaction.category_id = None
-                transaction.save()  
         return JsonResponse({'status': 'deleted', 'keyword_id': keyword_id})
     return JsonResponse({'error': 'Invalid method'}, status=405)
 
-@login_required(login_url="/users/loginpage/")
+@login_required
 def keyword_update(request):
     if request.method == 'PUT':
         data = json.loads(request.body)
@@ -514,14 +478,14 @@ def keyword_update(request):
         print(keyword_id)
         print(new_value)
 
-        category_update = categorization.objects.get(id=keyword_id)
+        category_update = get_object_or_404(categorization, user_id=request.user, id=keyword_id)
         category_update.keyword = new_value
         category_update.save()
                 
         return JsonResponse({'status': 'updated', 'new_value': new_value})
     return JsonResponse({'error': 'Invalid method'}, status=405)
 
-@login_required(login_url="/users/loginpage/")
+@login_required
 def keyword_category_get(request):
     user = request.user
     category_list = categories_table.objects.filter(user_id=user)
@@ -531,7 +495,7 @@ def keyword_category_get(request):
 
     return JsonResponse(category_options, safe=False)
 
-@login_required(login_url="/users/loginpage/")
+@login_required
 def keyword_category_update(request):
     user = request.user
     if request.method =='PUT':
@@ -539,7 +503,7 @@ def keyword_category_update(request):
         category_id = data.get('category_id')
         new_value = data.get('new_value')
         keyword_id = data.get('keyword_id')
-        category_update = categorization.objects.get(id=keyword_id)
+        category_update = get_object_or_404(categorization, user_id=request.user, id=keyword_id)
         new_category_id = categories_table.objects.get(user_id=user,categories_name=new_value)
         category_update.category_id = new_category_id
         category_update.save()
@@ -547,25 +511,22 @@ def keyword_category_update(request):
         return JsonResponse({'status': 'updated', 'new_value': new_value})
     return JsonResponse({'error': 'Invalid method'}, status=405)
 
-@login_required(login_url="/users/loginpage/")
+@login_required
 def refresh_categorization(request):
     user = request.user
     trans_list = trans.objects.filter(user_id=user)
     if request.method == 'PUT':
-        print('refreshed')
+        keywords = list(categorization.objects.filter(user_id=user))
         for transaction in trans_list:
-            description = transaction.description
-            try:
-                category_name = categorization.objects.get(user_id=user,keyword__contains=description)
-                category = category_name.category_id
-                transaction.category_id = category
+            match = match_keyword(keywords, transaction.description)
+            if match and match.category_id and transaction.category_id != match.category_id:
+                transaction.category_id = match.category_id
+                transaction.main_category_id = match.category_id.main_category_id
                 transaction.save()
-            except Exception:
-                pass
         return JsonResponse({'status': 'updated'})
     return JsonResponse({'error': 'Invalid method'}, status=405)
 
-@login_required(login_url="/users/loginpage/")
+@login_required
 def file_mapping(request):
     if request.method == 'POST':
         print("HERE")
@@ -576,8 +537,8 @@ def file_mapping(request):
         account_name_mapping_id = data.get('account_name_mapping')
         # print(Date_column_name,Description_column_name,Amount_column_name,account_name_mapping_id)
         if not Date_column_name or not Description_column_name or not Amount_column_name or not account_name_mapping_id:
-            return
-        account = Accounts.objects.get(id=account_name_mapping_id)
+            return JsonResponse({'error': 'All fields are required'}, status=400)
+        account = get_object_or_404(Accounts, user_id=request.user, id=account_name_mapping_id)
         if not FileMapping.objects.filter(account_id=account).exists():
             FileMapping.objects.create(account_id=account,Date_header_name=Date_column_name,
                                         Amount_header_name=Amount_column_name,

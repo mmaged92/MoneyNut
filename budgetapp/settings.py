@@ -31,9 +31,12 @@ DEBUG = os.getenv("DJANGO_DEBUG", "false").lower() == "true"
 
 ALLOWED_HOSTS = [
     host.strip()
-    for host in os.getenv("DJANGO_ALLOWED_HOSTS", "*").split(",")
+    for host in os.getenv("DJANGO_ALLOWED_HOSTS", "localhost,127.0.0.1").split(",")
     if host.strip()
 ]
+
+# Sign-up is invitation-only unless this is turned on.
+ALLOW_PUBLIC_REGISTRATION = os.getenv("ALLOW_PUBLIC_REGISTRATION", "false").lower() == "true"
 
 CSRF_TRUSTED_ORIGINS = [
     origin.strip()
@@ -70,10 +73,8 @@ MIDDLEWARE = [
     'django.contrib.auth.middleware.AuthenticationMiddleware',
     'django.contrib.messages.middleware.MessageMiddleware',
     'django.middleware.clickjacking.XFrameOptionsMiddleware',
-    'django.contrib.sessions.middleware.SessionMiddleware',
     'django_session_timeout.middleware.SessionTimeoutMiddleware',
     "budgetapp.ingress.HomeAssistantIngressMiddleware",
-    "django.middleware.security.SecurityMiddleware",
 ]
 
 ROOT_URLCONF = 'budgetapp.urls'
@@ -182,7 +183,7 @@ SESSION_COOKIE_SECURE = os.getenv("DJANGO_SECURE_COOKIES", "false").lower() == "
 CSRF_COOKIE_SECURE = SESSION_COOKIE_SECURE
 SESSION_COOKIE_NAME = "moneynut_sessionid"
 CSRF_COOKIE_NAME = "moneynut_csrftoken"
-# LOGIN_URL = '/'
+LOGIN_URL = 'loginpage'
 # LOGOUT_REDIRECT_URL = '/'
 
 # AUTO_LOGOUT = {'IDLE_TIME': 5, 'REDIRECT_TO_LOGIN_IMMEDIATELY': True,  'REDIRECT_URL': '/', 

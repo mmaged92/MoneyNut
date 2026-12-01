@@ -2,7 +2,7 @@ from django.shortcuts import render, redirect
 from django.http import HttpResponse
 import csv
 from .models import categories_table, budget_target, main_category
-from django.http import JsonResponse
+from budgetapp.jsonresponse import JsonResponse
 import json
 from django.contrib.auth.decorators import login_required
 from datetime import datetime, timedelta
@@ -125,7 +125,7 @@ basic_main_category ={
 # for m in months.objects.all():
 #      print(m.month, m.year_id.years)
 
-@login_required(login_url="/users/loginpage/")
+@login_required
 def category_add(request):
     user= request.user
     if familyMemebers.objects.filter(user_id=user).exists():
@@ -172,7 +172,7 @@ def category_add(request):
     
     return render(request, 'target/category_edit.html', {"categories":categories, "main_categories":main_categories,"isfamily":isfamily})
 
-@login_required(login_url="/users/loginpage/")
+@login_required
 def category_get(request):
     user= request.user
     categories = categories_table.objects.filter(user_id=user).exclude(categories_name__in=['credit card payment', 'refund or cashback','unassigned','transfer','income'])
@@ -186,7 +186,7 @@ def category_get(request):
         category_list.append({"Category":category.categories_name, "fixed_fees": category.Fixed_fees,"main_category":main_category_name ,"category_id":category.id})
     return JsonResponse(category_list, safe=False)
 
-@login_required(login_url="/users/loginpage/")
+@login_required
 def category_update(request):
     user= request.user
     if request.method == 'PUT':
@@ -201,7 +201,7 @@ def category_update(request):
     return JsonResponse({'error': 'Invalid method'}, status=405)
 
 
-@login_required(login_url="/users/loginpage/")
+@login_required
 def fixed_fees_update(request):
     user= request.user
     if request.method == 'PUT':
@@ -211,13 +211,12 @@ def fixed_fees_update(request):
         
         category_id = data.get('category_id')
         update = categories_table.objects.get(user_id=user,id=category_id)
-        if not categories_table.objects.filter(user_id=user,categories_name__iexact=newValue).exists():
-            update.Fixed_fees = newValue
-            update.save()
+        update.Fixed_fees = newValue is True or str(newValue).lower() in ('true', '1', 'on', 'yes')
+        update.save()
         return JsonResponse({'status': 'updated', 'newValue': newValue})
     return JsonResponse({'error': 'Invalid method'}, status=405)    
 
-@login_required(login_url="/users/loginpage/")
+@login_required
 def category_delete(request):
     user= request.user
     if request.method == 'DELETE':
@@ -233,7 +232,7 @@ def category_delete(request):
         return JsonResponse({'status': 'deleted'})
     return JsonResponse({'error': 'Invalid method'}, status=405)
 
-@login_required(login_url="/users/loginpage/")
+@login_required
 def target_insert(request):
     user= request.user
     if familyMemebers.objects.filter(user_id=user).exists():
@@ -316,23 +315,18 @@ def target_insert(request):
     
     return render(request, 'target/targetset.html',{"categories":categories, "years" : years_list,"isfamily":isfamily})
 
-@login_required(login_url="/users/loginpage/")
+@login_required
 def target_delete(request):
     if request.method == 'DELETE':
         data = json.loads(request.body)
         target_id = data.get('target_id')
         print(target_id)
-        try:
-            update = budget_target.objects.get(id=target_id)
-            update.delete()
-        except:
-            for id in target_id:
-                update = budget_target.objects.get(id=id)
-                update.delete()
+        ids = target_id if isinstance(target_id, list) else [target_id]
+        budget_target.objects.filter(user_id=request.user, id__in=ids).delete()
         return redirect('target_insert')
     return JsonResponse({'error': 'Invalid method'}, status=405)   
 
-@login_required(login_url="/users/loginpage/")
+@login_required
 def target_get(request):
     user= request.user
     targets = budget_target.objects.filter(user_id=user)
@@ -346,7 +340,7 @@ def target_get(request):
 
 
 
-@login_required(login_url="/users/loginpage/")
+@login_required
 def category_update_target(request):
     user= request.user
     if request.method == 'PUT':
@@ -360,7 +354,7 @@ def category_update_target(request):
         return JsonResponse({'status': 'modified','newValue':newValue})
     return JsonResponse({'error':'Invalid method'}, status = 405)
 
-@login_required(login_url="/users/loginpage/")
+@login_required
 def target_update(request):
     user= request.user
     if request.method == 'PUT':
@@ -373,7 +367,7 @@ def target_update(request):
         return JsonResponse({'status':'updated','newValue':newValue})
     return JsonResponse({'error':'Invalid method'}, status = 405)
 
-@login_required(login_url="/users/loginpage/")
+@login_required
 def date_update(request):
     user= request.user
     if request.method == 'PUT':
@@ -393,7 +387,7 @@ def date_update(request):
         return JsonResponse({'status':'updated','newValue':newValue})
     return JsonResponse({'error':'Invalid method'}, status = 405)
 
-@login_required(login_url="/users/loginpage/")
+@login_required
 def freq_update(request):
     user= request.user
     if request.method == 'PUT':
@@ -413,11 +407,11 @@ def freq_update(request):
     return JsonResponse({'error':'Invalid method'}, status = 405)
 
 
-@login_required(login_url="/users/loginpage/")
+@login_required
 def freqget(request):
     return JsonResponse(distribution, safe=False)
 
-@login_required(login_url="/users/loginpage/")
+@login_required
 def category_main_category_update(request):
     user= request.user
     if request.method == 'PUT':
@@ -431,7 +425,7 @@ def category_main_category_update(request):
         return JsonResponse({'status': 'updated', 'newValue': newValue})
     return JsonResponse({'error': 'Invalid method'}, status=405)
 
-@login_required(login_url="/users/loginpage/")
+@login_required
 def main_category_add(request):
     user= request.user
     if request.method == 'PUT':
@@ -443,7 +437,7 @@ def main_category_add(request):
             return redirect('category_add')
     return JsonResponse({'error': 'Invalid method'}, status=405)
 
-@login_required(login_url="/users/loginpage/")
+@login_required
 def main_category_get(request):
     user= request.user
     categories = main_category.objects.filter(user_id=user).exclude(category_name__in=['credit card payment', 'cashback','unassigned','transfer','income'])
@@ -452,7 +446,7 @@ def main_category_get(request):
         category_list.append({"Category":category.category_name, "category_id":category.id})
     return JsonResponse(category_list, safe=False)
 
-@login_required(login_url="/users/loginpage/")
+@login_required
 def main_category_get_list(request):
     user= request.user
     categories = main_category.objects.filter(user_id=user)
@@ -461,7 +455,7 @@ def main_category_get_list(request):
         category_list.append(category.category_name)
     return JsonResponse(category_list, safe=False)
 
-@login_required(login_url="/users/loginpage/")
+@login_required
 def main_category_update(request):
     user= request.user
     if request.method == 'PUT':
@@ -475,7 +469,7 @@ def main_category_update(request):
         return JsonResponse({'status': 'updated', 'newValue': newValue})
     return JsonResponse({'error': 'Invalid method'}, status=405)
 
-@login_required(login_url="/users/loginpage/")
+@login_required
 def main_category_delete(request):
     user= request.user
     if request.method == 'DELETE':

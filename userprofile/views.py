@@ -1,6 +1,6 @@
 from django.shortcuts import render, redirect
 from django.http import HttpResponse
-from django.http import JsonResponse
+from budgetapp.jsonresponse import JsonResponse
 import json
 from django.contrib.auth.models import User
 from django.contrib.auth.decorators import login_required
@@ -211,7 +211,7 @@ countries = [
 
 
 
-@login_required(login_url="/users/loginpage/")
+@login_required
 def profile_view(request):
     user = request.user
     userprofile = UserProfile.objects.get(user_id = user)
@@ -235,7 +235,7 @@ def profile_view(request):
     }
     return render(request,'userprofile/profile.html',context)
 
-@login_required(login_url="/users/loginpage/")
+@login_required
 def user_update(request):
     
     if request.method =='PUT':
