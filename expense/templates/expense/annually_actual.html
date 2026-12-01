@@ -13,25 +13,7 @@
             <p class="heading " >Annual Actual View </p>
 
             <div class="container justify-content-md-center">
-                <form action = {% url 'annual_actual_view'%} method = 'post'>
-                    {% csrf_token %}
-                    <div class="row">
-                        <div class="col-lg-2 col-md-6">
-                            <label> Year</label>
-                        </div>
-                        <div class="col-lg-2 col-md-6">
-                            <select name = 'year' style="width: 100%;">
-                                <option value = ''>--select year--</option>
-                                {% for year in years%}
-                                    <option value="{{ year }}" {% if year == selected_year %}selected{% endif %}>{{ year }}</option>
-                                {% endfor %}
-                            </select>
-                        </div>
-                        <div class="col-lg-2 col-md-12">
-                            <button type='submit' class="btn btn-success btn-sm" style="width: 100%;" > Get <i class="fa-solid fa-magnifying-glass"></i></button>
-                        </div>
-                    </div>
-                </form>
+                {% url 'annual_actual_view' as nav_url %}{% include "_period_nav.html" with show_month=False %}
             </div>
     </div>
 </div>
