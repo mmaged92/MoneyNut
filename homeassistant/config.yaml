@@ -1,5 +1,5 @@
 name: "MoneyNut"
-version: "1.0.17"
+version: "1.0.18"
 slug: "moneynut"
 description: "Private Django finance tracker"
 url: "https://github.com/mmaged92/MoneyNut"
@@ -25,8 +25,8 @@ map:
     read_only: true
 options:
   timezone: "America/Edmonton"
-  allowed_hosts: "home.moneynut.xyz,moneynut.xyz,www.moneynut.xyz,192.168.4.27,localhost,127.0.0.1"
-  csrf_trusted_origins: "https://home.moneynut.xyz,https://moneynut.xyz,https://www.moneynut.xyz"
+  allowed_hosts: "moneynut.online,www.moneynut.online,home.moneynut.online,192.168.4.27,localhost,127.0.0.1"
+  csrf_trusted_origins: "https://moneynut.online,https://www.moneynut.online,https://home.moneynut.online"
   secure_cookies: true
   allow_public_registration: false
   ha_sensors: true

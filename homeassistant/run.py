@@ -42,9 +42,9 @@ os.environ.update(
         "DJANGO_SECRET_KEY": SECRET_FILE.read_text(encoding="utf-8").strip(),
         "DJANGO_DEBUG": "false",
         "DJANGO_TIME_ZONE": options.get("timezone", "America/Edmonton"),
-        "DJANGO_ALLOWED_HOSTS": options.get("allowed_hosts", "home.moneynut.xyz"),
+        "DJANGO_ALLOWED_HOSTS": options.get("allowed_hosts", "moneynut.online"),
         "DJANGO_CSRF_TRUSTED_ORIGINS": options.get(
-            "csrf_trusted_origins", "https://home.moneynut.xyz"
+            "csrf_trusted_origins", "https://moneynut.online"
         ),
         "DJANGO_SECURE_COOKIES": str(options.get("secure_cookies", True)).lower(),
         "ALLOW_PUBLIC_REGISTRATION": str(options.get("allow_public_registration", False)).lower(),
