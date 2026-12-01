@@ -2,7 +2,8 @@ from django.shortcuts import render, redirect, get_object_or_404
 from django.db import transaction as db_transaction
 from .models import trans, categorization,FileMapping
 import csv
-from django.http import JsonResponse
+from decimal import Decimal
+from budgetapp.jsonresponse import JsonResponse
 from target.models import categories_table, main_category
 from accounts.models import Bank, Accounts
 from datetime import datetime, timedelta
@@ -45,13 +46,13 @@ def match_keyword(keywords, description):
 
 
 def parse_amount(value):
-    """'$1,234.50' -> 1234.5, '(12.00)' -> -12.0, '' -> None."""
+    """'$1,234.50' -> Decimal('1234.50'), '(12.00)' -> Decimal('-12.00'), '' -> None."""
     value = (value or "").strip().replace("$", "").replace(",", "").replace(" ", "")
     if not value:
         return None
     if value.startswith("(") and value.endswith(")"):
         value = "-" + value[1:-1]
-    return float(value)
+    return Decimal(value).quantize(Decimal('0.01'))
 
 
 def parse_date(value):

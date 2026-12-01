@@ -11,7 +11,7 @@ class main_category(models.Model):
 class categories_table(models.Model):
     user_id =  models.ForeignKey(User, on_delete=models.CASCADE)
     categories_name = models.CharField(max_length=255, null=True)
-    Fixed_fees = models.CharField(default=False)
+    Fixed_fees = models.BooleanField(default=False)
     family_id = models.ForeignKey(family, on_delete=models.CASCADE, null=True, blank=True)
     main_category_id = models.ForeignKey(main_category,on_delete=models.CASCADE, null=True, blank=True)
 
@@ -23,7 +23,7 @@ class budget_target(models.Model):
     month = models.CharField(max_length=255, null=True, blank=True)
     year = models.CharField(max_length=255, null=True, blank=True)
     category_id = models.ForeignKey(categories_table,on_delete=models.CASCADE)
-    target = models.FloatField()
+    target = models.DecimalField(max_digits=12, decimal_places=2)
     date = models.DateField(null=True, blank=True)
     family_id = models.ForeignKey(family, on_delete=models.CASCADE, null=True, blank=True)
     

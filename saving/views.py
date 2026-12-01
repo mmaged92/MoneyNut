@@ -4,7 +4,7 @@ from trans.models import trans
 from django.contrib.auth.decorators import login_required
 from datetime import datetime, timedelta, date
 from dateutil.relativedelta import relativedelta
-from django.http import JsonResponse
+from budgetapp.jsonresponse import JsonResponse
 import json
 from .models import SavingTarget, SavingGoal, expectedIncome
 from accounts.models import Accounts

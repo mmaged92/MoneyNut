@@ -32,7 +32,7 @@ def register(client, username):
     return User.objects.get(username=username)
 
 
-@override_settings(STORAGES=TEST_STORAGES)
+@override_settings(STORAGES=TEST_STORAGES, ALLOW_PUBLIC_REGISTRATION=True)
 class ReviewBugTests(TestCase):
     def setUp(self):
         self.client_a = self.client_class(raise_request_exception=False)
@@ -299,3 +299,51 @@ class ReviewBugTests(TestCase):
             if r.status_code >= 400 or not r.json():
                 broken.append("progress " + url)
         self.assertEqual(broken, [])
+
+
+@override_settings(STORAGES=TEST_STORAGES, ALLOW_PUBLIC_REGISTRATION=False)
+class InviteOnlySignupTests(TestCase):
+    def test_stranger_cannot_sign_up(self):
+        r = self.client.post("/register/", {
+            "first_name": "Eve", "last_name": "X", "username": "eve", "email": "eve@example.com",
+            "password1": "S0me-long-Passw0rd!", "password2": "S0me-long-Passw0rd!"})
+        self.assertIn("invite_only", r.url)
+        self.assertFalse(User.objects.filter(username="eve").exists())
+
+    def test_invited_person_can_sign_up(self):
+        from family.models import invitationstatus
+        inviter = User.objects.create_user("host", "host@example.com", "x")
+        invitationstatus.objects.create(user_id=inviter, email_sent="Sam@Example.com",
+                                        invitation_status="invitation sent")
+        self.client.post("/register/", {
+            "first_name": "Sam", "last_name": "X", "username": "sam", "email": "sam@example.com",
+            "password1": "S0me-long-Passw0rd!", "password2": "S0me-long-Passw0rd!"})
+        self.assertTrue(User.objects.filter(username="sam").exists())
+
+
+@override_settings(STORAGES=TEST_STORAGES, ALLOW_PUBLIC_REGISTRATION=True)
+class MoneyPrecisionTests(TestCase):
+    def setUp(self):
+        self.user = register(self.client, "carol")
+        bank = Bank.objects.create(Bank="RBC", user_id=self.user)
+        self.account = Accounts.objects.create(user_id=self.user, Bank=bank, account_type="Chequing",
+                                               account_name="Main", Starting_balance="0.10",
+                                               Starting_balance_date=date.today())
+        cat = categories_table.objects.get(user_id=self.user, categories_name="income")
+        trans.objects.create(user_id=self.user, description="pay", date=date.today(), amount="0.20",
+                             category_id=cat, main_category_id=cat.main_category_id,
+                             IO="income", Accounts_id=self.account)
+
+    def test_balance_is_exact_and_sent_as_number(self):
+        r = self.client.get("/expense/dashboard/current_balance/")
+        self.assertEqual(r.json(), "$0.30")
+        rows = self.client.get("/accounts/getaccounts/").json()
+        self.assertEqual(rows[0]["account_balance"], 0.3)  # a JSON number, not "0.30"
+
+    def test_fixed_fee_toggle_is_boolean(self):
+        cat = categories_table.objects.get(user_id=self.user, categories_name="housing")
+        self.client.put("/target/fixed_fees_update/", json.dumps({"new_value": True, "category_id": cat.id}),
+                        content_type="application/json")
+        cat.refresh_from_db()
+        self.assertIs(cat.Fixed_fees, True)
+        self.assertEqual(categories_table.objects.filter(user_id=self.user, Fixed_fees=True).count(), 1)
