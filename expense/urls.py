@@ -27,6 +27,7 @@ urlpatterns = [
     path('annual_view/balance_track_annual/',views.balance_track_annual, name="balance_track_annual"),
     path('monthly_view/balance_track_monthly/',views.balance_track_monthly, name="balance_track_monthly"),
     path('dashboard/',views.dashboard_view, name="dashboard_view"),
+    path('insights/',views.insights_view, name="insights_view"),
     path('dashboard/total_spent/',views.total_spent, name="total_spent"),
     path('dashboard/current_balance/',views.current_balance, name="current_balance"),
     path('dashboard/fixed_fees_remaining/',views.fixed_fees_remaining, name="fixed_fees_remaining"),

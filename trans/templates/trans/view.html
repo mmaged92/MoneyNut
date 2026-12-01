@@ -57,7 +57,21 @@
         <button class="btn btn-success btn-sm" id="mnApprove"><i class="fa-solid fa-check"></i> Category is right</button>
         <select class="form-select form-select-sm" id="mnBulkCat" style="width:auto"><option value="">Set category…</option></select>
         <button class="btn btn-primary btn-sm" id="mnBulkApply">Apply</button>
+        <button class="btn btn-outline-secondary btn-sm" id="mnSplitOpen" style="display:none"><i class="fa-solid fa-code-branch"></i> Split…</button>
         <button class="btn btn-outline-danger btn-sm ms-auto" id="mnDelete"><i class="fa-solid fa-trash"></i> Delete</button>
+      </div>
+
+      <div class="card p-2 mb-2" id="mnSplit" style="display:none" aria-label="Split transaction">
+        <div class="d-flex justify-content-between align-items-center mb-1">
+          <strong>Split <span id="mnSplitDesc"></span></strong>
+          <span class="small">Left to assign: <strong id="mnSplitLeft"></strong></span>
+        </div>
+        <div id="mnSplitRows"></div>
+        <div class="d-flex gap-2 mt-1">
+          <button class="btn btn-link btn-sm" id="mnSplitAdd">+ Add part</button>
+          <button class="btn btn-primary btn-sm ms-auto" id="mnSplitSave">Save split</button>
+          <button class="btn btn-outline-secondary btn-sm" id="mnSplitCancel">Cancel</button>
+        </div>
       </div>
 
       <div id="myGridtransview" style="height: 75vh"></div>
