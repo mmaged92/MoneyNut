@@ -18,6 +18,13 @@ class AutocatUnitTests(TestCase):
         self.assertEqual(merchant_key("TIM HORTONS #1234 CALGARY AB"), "tim hortons")
         self.assertEqual(merchant_key("POS PURCHASE NETFLIX.COM 866-579-7172"), "netflix")
         self.assertEqual(suggest_keyword("NETFLIX.COM 866-579-7172"), "netflix")
+        self.assertEqual(merchant_key("PAYPAL *OPENAI *CHATGPT"), "paypal openai")
+        self.assertEqual(merchant_key("Auto withdrawal by SCOTIA AUTO LOAN"), "scotia")
+
+    def test_never_guesses_personal_transfers(self):
+        rows = [(f"Interac e-Transfer sent to Abi {i}", 50, 3, date(2026, 1, i + 1)) for i in range(15)]
+        model = Categorizer().fit(rows)
+        self.assertIsNone(model.predict("Interac e-Transfer sent to Abi", 50)[0])
 
     def test_learns_merchants_and_refuses_unknown(self):
         rows = []
@@ -134,6 +141,16 @@ class AutocatFlowTests(TestCase):
         status = self.client.get("/trans/autocat_status/").json()
         self.assertEqual(status["needs_review"], 1)
         self.assertEqual(status["learned_from"], 24)
+
+    def test_rerun_rechecks_unreviewed_guesses(self):
+        u = self.cat("unassigned")
+        stale = trans.objects.create(user_id=self.user, description="Interac e-Transfer sent to Abi", date=date(2026, 11, 1),
+                                     amount=60, category_id=self.cat("gifts"), IO="expense", Accounts_id=self.account,
+                                     category_source="auto", needs_review=True, auto_confidence=0.6)
+        self.client.post("/trans/autocategorize/")
+        stale.refresh_from_db()
+        self.assertEqual(stale.category_id, u)
+        self.assertFalse(stale.needs_review)
 
     def test_bulk_category_and_other_users_rows_untouched(self):
         other = register(self.client_class(), "erin")
