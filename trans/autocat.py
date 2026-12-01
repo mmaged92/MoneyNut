@@ -104,18 +104,32 @@ def features(description, amount):
 
 # --------------------------------------------------------------------------- recurring
 
-FREQUENCIES = (("weekly", 7, 2), ("every 2 weeks", 14, 3), ("monthly", 30.4, 4), ("yearly", 365, 10))
+FREQUENCIES = (("weekly", 7, 2), ("every 2 weeks", 14, 1.5), ("twice a month", 15.2, 3),
+               ("monthly", 30.4, 4), ("yearly", 365, 10))
+
+# Words that describe *how* money arrived, not who sent it ("Direct deposit from ACME PAYROLL").
+INCOME_NOISE = {"direct", "deposit", "deposits", "received", "receive", "transfer", "transfers", "sent",
+                "etransfer", "autodeposit", "payroll", "pay", "mobile", "deposited", "credit", "memo",
+                "dep", "dd", "pymt", "salary", "wages", "inc"}
 
 
-def find_recurring(rows):
+def income_key(description):
+    toks = [t for t in tokens(description) if t not in INCOME_NOISE]
+    if not toks:
+        return merchant_key(description)
+    return toks[0] if len(toks[0]) >= 5 or len(toks) == 1 else " ".join(toks[:2])
+
+
+def find_recurring(rows, key_fn=None):
     """rows: iterable of (description, date, amount, category_id).
 
     Returns {merchant_key: {...}} for charges that repeat on a regular schedule
     with a similar amount.
     """
+    key_fn = key_fn or merchant_key
     by_key = defaultdict(list)
     for description, when, amount, category_id in rows:
-        key = merchant_key(description)
+        key = key_fn(description)
         if key and when:
             by_key[key].append((when, float(amount or 0), category_id))
 
@@ -139,10 +153,13 @@ def find_recurring(rows):
         for name, days, tolerance in FREQUENCIES:
             if abs(gap - days) <= tolerance:
                 regular = sum(1 for g in gaps if abs(g - days) <= tolerance * 1.5) / len(gaps)
-                if regular >= 0.6:
+                if regular < 0.6:
+                    continue  # try the next schedule (e.g. 15th + month-end looks like ~14 days)
+                if True:
                     cats = Counter(c for _, _, c in similar if c)
                     found[key] = {
                         "merchant": key,
+                        "days": sorted({d.day for d in dates[-6:]}),
                         "frequency": name,
                         "typical_amount": round(typical, 2),
                         "count": len(similar),

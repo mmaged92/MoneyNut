@@ -7,6 +7,7 @@ from django.contrib.auth.decorators import login_required
 from datetime import datetime, timedelta
 from dateutil.relativedelta import relativedelta
 from .models import UserProfile
+from family.models import familyMemebers
 
 material_status_list = ['Single', 'Married']
 gender_list = ['Male', 'Female']
@@ -322,3 +323,49 @@ def user_update(request):
         return JsonResponse({'status': 'updated'})
     return JsonResponse({'error': 'Invalid method'}, status=405)
     
+
+@login_required
+def notifications_view(request):
+    """Settings → Notifications: who gets emails, and which kinds."""
+    from django.contrib import messages
+    from django.core.exceptions import ValidationError
+    from django.core.validators import validate_email
+    from .models import NotificationEmail
+    from . import notify
+
+    user = request.user
+    profile, _ = UserProfile.objects.get_or_create(user_id=user)
+    if request.method == "POST":
+        action = request.POST.get("action")
+        if action == "add":
+            email = (request.POST.get("email") or "").strip().lower()
+            try:
+                validate_email(email)
+                NotificationEmail.objects.get_or_create(user_id=user, email=email)
+                messages.success(request, f"{email} will get MoneyNut notifications.")
+            except ValidationError:
+                messages.error(request, "That doesn't look like an email address.")
+        elif action == "remove":
+            NotificationEmail.objects.filter(user_id=user, id=request.POST.get("id")).delete()
+            messages.success(request, "Email removed.")
+        elif action == "prefs":
+            for field in ("notify_unusual", "notify_new_merchants", "notify_over_budget", "notify_bills"):
+                setattr(profile, field, request.POST.get(field) == "on")
+            profile.save()
+            messages.success(request, "Notification settings saved.")
+        elif action == "test":
+            try:
+                sent = notify.send_test(user)
+                if sent:
+                    messages.success(request, "Test email sent. Check your inbox (and spam folder).")
+                else:
+                    messages.error(request, "Add an email address first.")
+            except Exception as exc:  # SMTP problems: show them instead of crashing
+                messages.error(request, f"Couldn't send the email: {exc}")
+        return redirect("notifications_view")
+    return render(request, "userprofile/notifications.html", {
+        "emails": NotificationEmail.objects.filter(user_id=user).order_by("email"),
+        "profile": profile,
+        "email_ready": notify.email_configured(),
+        "isfamily": familyMemebers.objects.filter(user_id=user).exists(),
+    })

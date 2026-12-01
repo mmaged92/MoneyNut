@@ -1,11 +1,51 @@
 {%  extends "layout.html" %}
 
-{% block title %}transaction View{% endblock %}
+{% block title %}Expected income{% endblock %}
 
 {% block extra_head %}
 {% endblock %}
 
+{% load humanize %}
 {% block content %}
+{% if request.GET.added %}
+<div class="alert alert-success d-flex justify-content-between align-items-center alert-dismissible fade show mt-2" role="status">
+    Added {{ request.GET.added }} expected income entr{{ request.GET.added|pluralize:"y,ies" }}.
+    <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+</div>
+{% endif %}
+{% if detected %}
+<div class="card p-3 my-2" role="region" aria-label="Recurring income found in your statements">
+    <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-2">
+        <div>
+            <h2 class="h5 mb-0">Recurring income found in your statements</h2>
+            <p class="small text-muted mb-0">Pay and regular transfers in that repeat on a schedule. Adding them fills in expected income for the next 12 months.</p>
+        </div>
+        <form method="post" action="{% url 'add_detected_income' %}">{% csrf_token %}
+            <button class="btn btn-success btn-sm">Add all</button>
+        </form>
+    </div>
+    <table class="table table-sm mb-0 align-middle">
+        <thead><tr><th>From</th><th>How often</th><th class="text-end">Usual amount</th><th>Next</th><th></th></tr></thead>
+        <tbody>
+        {% for s in detected %}
+            <tr>
+                <td>{{ s.name }}<div class="small text-muted">seen {{ s.count }} times</div></td>
+                <td>{{ s.frequency }}{% if s.frequency == "twice a month" %} <span class="small text-muted">({{ s.days|join:" & " }})</span>{% endif %}</td>
+                <td class="text-end">{{ s.typical_amount|floatformat:2|intcomma }}$</td>
+                <td>{{ s.next_dates.0|date:"M j, Y" }}</td>
+                <td class="text-end">
+                    {% if s.already_added %}<span class="text-success small">✓ Added</span>{% else %}
+                    <form method="post" action="{% url 'add_detected_income' %}" class="d-inline">{% csrf_token %}
+                        <input type="hidden" name="key" value="{{ s.key }}">
+                        <button class="btn btn-outline-success btn-sm">Add</button>
+                    </form>{% endif %}
+                </td>
+            </tr>
+        {% endfor %}
+        </tbody>
+    </table>
+</div>
+{% endif %}
 
 <div class='row card-container'>
     <div class = 'col-12'>

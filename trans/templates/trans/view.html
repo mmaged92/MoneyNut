@@ -11,6 +11,8 @@
   .mn-selection.show { display: flex; }
   .mn-flag { color: #d97706; cursor: pointer; font-size: 1.15rem; line-height: 1; text-decoration: none; }
   .mn-flag:hover { color: #15803d; }
+  .mn-warn { color: #b91c1c; cursor: pointer; font-size: 1.1rem; line-height: 1; text-decoration: none; }
+  .mn-new { font-size: .7rem; cursor: pointer; }
   .mn-in { color: #15803d; font-weight: 600; }
   .mn-out { color: #b91c1c; }
   .mn-neutral { color: #475569; }
@@ -29,6 +31,7 @@
           <button class="btn btn-outline-primary btn-sm" id="mnAutocat" title="Let MoneyNut guess categories for unassigned spending, based on how you categorised past transactions">
             <i class="fa-solid fa-wand-magic-sparkles"></i> Auto-categorise unassigned
           </button>
+          <button class="btn btn-outline-danger btn-sm" id="mnScan" title="Look for unusual charges in the last 30 days"><span aria-hidden="true">⚠</span> Check for unusual charges</button>
           <button class="btn btn-outline-secondary btn-sm" id="mnExport"><i class="fa-solid fa-file-export"></i> Export</button>
         </div>
       </div>
@@ -36,6 +39,11 @@
       <div class="alert alert-warning d-none align-items-center justify-content-between py-2" id="mnReviewBanner" role="status">
         <span><i class="fa-solid fa-flag"></i> <strong id="mnReviewCount">0 transactions were</strong> categorised automatically. Please check they're right.</span>
         <button class="btn btn-sm btn-warning" id="mnShowReview">Review them</button>
+      </div>
+
+      <div class="alert alert-danger d-none align-items-center justify-content-between py-2" id="mnAlertBanner" role="status">
+        <span><span aria-hidden="true">⚠</span> <strong id="mnAlertCount">0 unusual charges</strong> to check.</span>
+        <button class="btn btn-sm btn-danger" id="mnShowAlerts">Show them</button>
       </div>
 
       <div class="mn-toolbar">
@@ -49,12 +57,17 @@
           <input class="form-check-input" type="checkbox" id="mnReviewOnly">
           <label class="form-check-label small" for="mnReviewOnly">Needs review only</label>
         </div>
+        <div class="form-check form-switch ms-1">
+          <input class="form-check-input" type="checkbox" id="mnAlertOnly">
+          <label class="form-check-label small" for="mnAlertOnly">Unusual only</label>
+        </div>
         <button class="btn btn-link btn-sm" id="mnClear">Clear filters</button>
       </div>
 
       <div class="mn-selection" id="mnSelection">
         <strong><span id="mnSelCount">0</span> selected</strong>
         <button class="btn btn-success btn-sm" id="mnApprove"><i class="fa-solid fa-check"></i> Category is right</button>
+        <button class="btn btn-outline-success btn-sm" id="mnClearAlert">Charge looks fine</button>
         <select class="form-select form-select-sm" id="mnBulkCat" style="width:auto"><option value="">Set category…</option></select>
         <button class="btn btn-primary btn-sm" id="mnBulkApply">Apply</button>
         <button class="btn btn-outline-secondary btn-sm" id="mnSplitOpen" style="display:none"><i class="fa-solid fa-code-branch"></i> Split…</button>
@@ -75,7 +88,7 @@
       </div>
 
       <div id="myGridtransview" style="height: 75vh"></div>
-      <p class="mn-src mt-2"><span class="mn-flag">⚑</span> = categorised automatically, click the flag to confirm it's right. Changing a category teaches MoneyNut for next time.</p>
+      <p class="mn-src mt-2"><span class="mn-flag">⚑</span> = categorised automatically, click the flag to confirm it's right. <span class="mn-warn">⚠</span> = unusual charge, <span class="badge bg-info text-dark">New</span> = first time at this merchant; click either to mark it as fine. Changing a category teaches MoneyNut for next time.</p>
     </div>
   </div>
 </div>
