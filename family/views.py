@@ -1,3 +1,4 @@
+from django.conf import settings
 from django.shortcuts import render, redirect
 from budgetapp.jsonresponse import JsonResponse
 from django.urls import reverse
@@ -224,7 +225,7 @@ def send_welcome_email(user_email, token):
     email = EmailMessage(
         subject=subject,
         body=html_message,
-        from_email='moneynut-sender@example.com',
+        from_email=settings.DEFAULT_FROM_EMAIL,
         to=[user_email],
     )
     email.content_subtype = 'html' 
