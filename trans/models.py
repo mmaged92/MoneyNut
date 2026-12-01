@@ -15,7 +15,7 @@ class trans(models.Model):
     user_id =  models.ForeignKey(User, on_delete=models.CASCADE)
     description = models.CharField(max_length=255)
     date = models.DateField()
-    amount = models.FloatField()
+    amount = models.DecimalField(max_digits=12, decimal_places=2)
     category_id = models.ForeignKey(categories_table, on_delete=models.CASCADE, null=True)
     main_category_id = models.ForeignKey(main_category, on_delete=models.CASCADE, null=True)
     IO = models.CharField(max_length=255)

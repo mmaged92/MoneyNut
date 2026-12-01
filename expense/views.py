@@ -5,7 +5,9 @@ from target.models import budget_target, categories_table, main_category
 from django.contrib.auth.decorators import login_required
 from datetime import datetime, timedelta, date
 from dateutil.relativedelta import relativedelta
-from django.http import JsonResponse
+from budgetapp.jsonresponse import JsonResponse
+from budgetapp.period import selected_period
+from budgetapp.goals import goal_summary, goal_progress
 import json
 from saving.models import SavingTarget
 from accounts.models import Accounts
@@ -24,17 +26,12 @@ month_dict_add = {
     1: "JAN", 2: "FEB", 3: "MAR", 4: "APR", 5: "MAY", 6: "JUN",
     7: "JUL", 8: "AUG", 9: "SEP", 10: "OCT", 11: "NOV", 12: "DEC"
 }
-year = date.today().year
-month_no = date.today().month
-month = month_dict[month_no]
 # date_start = datetime(year,month_no,1)
 # date_end = date_start + relativedelta(months=1) 
-category_view ='Overall'
-
-Goal_id = ""
 
 
-def getMonthlyView(user):
+
+def getMonthlyView(user, year, month):
     monthly_view=[]   
     month_no = next(int(n) for n, m in month_dict.items() if m == month)
     d_s = datetime(year,month_no,1)
@@ -42,8 +39,7 @@ def getMonthlyView(user):
 
     categories = categories_table.objects.filter(user_id=user).exclude(categories_name__in=['credit card payment', 'refund or cashback','transfer','income'])
     
-    days_month = d_e - timedelta(days=1)
-    days_month = days_month.day
+    days_month = d_e.day
     for category in categories:
         
         category_spent_total = category_spent_sum(user,category,d_s,d_e)
@@ -183,7 +179,7 @@ def budget_status(user,category,d_s,d_e, days_month):
 
     return status
 
-def category_spent_pichart(user):
+def category_spent_pichart(user, year, month):
     category_spent=[]   
     month_no = next(int(n) for n, m in month_dict.items() if m == month)
     d_s = datetime(year,month_no,1)
@@ -192,14 +188,14 @@ def category_spent_pichart(user):
     Total_month_spent = category_main_spent_sum(user,None,d_s,d_e)
     
     if Total_month_spent == 0:
-        return category_spent.append({'y': 100, 'name': "categories_name"})
+        return []
     
     for category in categories:   
         category_month_spent_total = round(category_main_spent_sum(user,category,d_s,d_e)*100/Total_month_spent,2)
         category_spent.append({'y': category_month_spent_total, 'name': category.category_name})
     return category_spent
 
-def category_pent_bar(user):
+def category_pent_bar(user, year, month):
     category_spent=[]   
     month_no = next(int(n) for n, m in month_dict.items() if m == month)
     d_s = datetime(year,month_no,1)
@@ -208,20 +204,20 @@ def category_pent_bar(user):
     Total_month_spent = category_main_spent_sum(user,None,d_s,d_e)
     
     if Total_month_spent == 0:
-        return category_spent.append({'label': "categories_name",'y': 100 })
+        return []
     for category in categories:   
         category_month_spent_total = round(category_main_spent_sum(user,category,d_s,d_e),2)
         category_spent.append({'label': category.category_name,'y': category_month_spent_total })
     return category_spent 
     
-def category_spent_bar_daily(user):
+def category_spent_bar_daily(user, year, month):
     category_spent=[]   
     month_no = next(int(n) for n, m in month_dict.items() if m == month)
     d_s = datetime(year,month_no,1)
     date = d_s
     d_e = d_s + relativedelta(months=1) - timedelta(days=1)
 
-    while(date < d_e):    
+    while(date <= d_e):    
         Total_daily_spent = round(spent_day_sum(user,date),2)
         datedisplay = date.strftime("%b/%d")
         category_spent.append({'y': Total_daily_spent, 'label': datedisplay})
@@ -240,7 +236,7 @@ def income_calc(user,d_s,d_e):
 def target_saving_calc(user,d_s,d_e):
     return SavingTarget.objects.aggregate(total=Sum('Saving_target',filter=Q(user_id=user, date__range=(d_s, d_e))))['total']
 
-def spentVstargetCalc(user):
+def spentVstargetCalc(user, year, month):
     month_no = next(int(n) for n, m in month_dict.items() if m == month)
     d_s = datetime(year,month_no,1)
     d_e = d_s + relativedelta(months=1) - timedelta(days=1)
@@ -250,7 +246,7 @@ def spentVstargetCalc(user):
     return [{"y": target, "label":"Target"} , {"y": actual_spent, "label":"Actual Spent" }]
 
 
-def incomeVsspentCalc(user):
+def incomeVsspentCalc(user, year, month):
     month_no = next(int(n) for n, m in month_dict.items() if m == month)
     d_s = datetime(year,month_no,1)
     d_e = d_s + relativedelta(months=1) - timedelta(days=1)
@@ -259,7 +255,7 @@ def incomeVsspentCalc(user):
     return [{"y": income, "label":"Income"} , {"y": actual_spent, "label":"Actual Spent" }]
 
 
-def savingVstargetCalc(user):
+def savingVstargetCalc(user, year, month):
     month_no = next(int(n) for n, m in month_dict.items() if m == month)
     d_s = datetime(year,month_no,1)
     d_e = d_s + relativedelta(months=1) - timedelta(days=1)
@@ -271,7 +267,7 @@ def savingVstargetCalc(user):
     target_saving = target_saving_calc(user,d_s,d_e)
     return [{"y": target_saving, "label":"Target"} , {"y": actual_saving, "label":"Actual Saving" }]
 
-def get_target_calc(user):
+def get_target_calc(user, year, month):
     
     target_list = []
 
@@ -325,7 +321,7 @@ def get_target_calc(user):
     
     return target_list
 
-def get_actual_calc(user):
+def get_actual_calc(user, year, month):
     
     actual_list = []
 
@@ -344,7 +340,7 @@ def get_actual_calc(user):
             category_dict[month_title] = round(actual_total_month,2)
             
         d_s = datetime(year, 1, 1)
-        d_e = datetime(year, 12, 1)
+        d_e = datetime(year, 12, 31)
 
         Category_actual_annual_total = trans.objects.aggregate(total=Sum('amount', filter=Q(user_id=user, IO='expense',category_id=category ,date__range=(d_s, d_e))))['total'] or 0
          
@@ -388,7 +384,7 @@ def get_actual_calc(user):
         
         
     d_s = datetime(year, 1, 1)
-    d_e = datetime(year, 12, 1)       
+    d_e = datetime(year, 12, 31)       
     actual_total = trans.objects.aggregate(total=Sum('amount', filter=Q(user_id=user,IO='expense', date__range=(d_s, d_e))
                                                       & ~Q(category_id__categories_name__in=['credit card payment', 'refund or cashback','transfer','income'])))['total'] or 0    
     category_dict['Total_Actual'] = round(actual_total,2)
@@ -414,7 +410,7 @@ def get_actual_calc(user):
     
     return actual_list
 
-def annual_spentCalc(user):
+def annual_spentCalc(user, year, month):
     actual_list = []
     for month_no in range(1,13):
         d_s = datetime(year,month_no,1)
@@ -425,7 +421,7 @@ def annual_spentCalc(user):
     return actual_list
 
 
-def annual_targetCalc(user):
+def annual_targetCalc(user, year, month):
     target_list = []
     for month_no in range(1,13):
         month = month_dict[month_no]
@@ -436,7 +432,7 @@ def annual_targetCalc(user):
         target_list.append({"label": month_title, "y":target})
     return target_list  
 
-def annual_incomeCalc(user):
+def annual_incomeCalc(user, year, month):
     income_list = []
     for month_no in range(1,13):
         d_s = datetime(year,month_no,1)
@@ -446,7 +442,7 @@ def annual_incomeCalc(user):
         income_list.append({"label":month_title, "y": income} )
     return income_list
 
-def annual_saving_targetCalc(user):
+def annual_saving_targetCalc(user, year, month):
     saving_target_list = []
     for month_no in range(1,13):
         d_s = datetime(year,month_no,1)
@@ -456,7 +452,7 @@ def annual_saving_targetCalc(user):
         saving_target_list.append({"label":month_title, "y": target_saving} )       
     return saving_target_list
 
-def annual_savingCalc(user):
+def annual_savingCalc(user, year, month):
     saving_list = []
     for month_no in range(1,13):
         d_s = datetime(year,month_no,1)
@@ -470,7 +466,7 @@ def annual_savingCalc(user):
         saving_list.append({"label": month_title, "y": actual_saving} )    
     return saving_list
 
-def monthly_balance_tracker(user):
+def monthly_balance_tracker(user, year, month):
     accounts = Accounts.objects.filter(user_id=user, account_type__in = ['Chequing','Saving'])
     accounts_balance = 0
     account__balance_list = []
@@ -532,10 +528,10 @@ def monthly_balance_tracker(user):
 
 
 
-def annual_balance_trackCalc(user):
+def annual_balance_trackCalc(user, year, month):
 
     account__balance_list = []
-    balances = monthly_balance_tracker(user)
+    balances = monthly_balance_tracker(user, year, month)
     month_no = 1
     for month_no in range(1,13):
         month_title = month_dict_add[month_no]
@@ -586,7 +582,7 @@ def annual_balance_trackCalc(user):
      
     return account__balance_list
 
-def monthly_balance_trackCalc(user):
+def monthly_balance_trackCalc(user, year, month):
     
     accounts = Accounts.objects.filter(user_id=user, account_type__in = ['Chequing','Saving'])
     monthly_accounts_balance = 0
@@ -689,8 +685,7 @@ def this_month_status_calc(user,year,month_no):
     d_s = datetime(year,month_no,1)  
     d_e = d_s +relativedelta(months=1) - timedelta(days=1)
     month = month_dict[month_no]
-    days_month = d_e - timedelta(days=1)
-    days_month = days_month.day
+    days_month = d_e.day
     
     status = budget_status(user,None,d_s,d_e, days_month)
     
@@ -737,7 +732,7 @@ def this_month_spent_percentage_calc(user,date):
     Total_month_spent = category_main_spent_sum(user,None,d_s,d_e)
     
     if Total_month_spent == 0:
-        return category_spent.append({'y': 100, 'name': "categories_name"})
+        return []
     
     for category in categories:   
         category_month_spent_total = round(category_main_spent_sum(user,category,d_s,d_e)*100/Total_month_spent,2)
@@ -758,7 +753,7 @@ def this_month_spent_sub_category_calc(user,date):
     Total_month_spent = category_spent_sum(user,None,d_s,d_e)
     
     if Total_month_spent == 0:
-        return category_spent.append({'y': 100, 'name': "categories_name"})
+        return []
     
     for category in categories:   
         category_month_spent_total = round(category_spent_sum(user,category,d_s,d_e),2)
@@ -814,12 +809,9 @@ def this_month_target_calc(user,data_input):
 #     return spent_categories_Target
 
 # Create your views here.
-@login_required(login_url="/users/loginpage/")
+@login_required
 def monthly_view(request):
     user = request.user
-    global year
-    global month
-    global month_no
     year = date.today().year
     month_no = date.today().month
     month = month_dict[month_no]
@@ -859,7 +851,7 @@ def monthly_view(request):
     return render(request, 'expense/monthly.html',  context)
 
 
-def Expected_income_calc(user):
+def Expected_income_calc(user, year, month):
     Expected_income_list =[]      
     print(year) 
     for month_no in range(1,13):
@@ -874,7 +866,7 @@ def Expected_income_calc(user):
     
 
 
-def Expected_Saving_calc(user):
+def Expected_Saving_calc(user, year, month):
     Expected_saving_list =[]   
     for month_no in range(1,13):
         d_s = datetime(year,month_no,1)
@@ -891,26 +883,25 @@ def Expected_Saving_calc(user):
 
 
 
-@login_required(login_url="/users/loginpage/")
+@login_required
 def monthly_get(request):    
-    return JsonResponse(getMonthlyView(request.user), safe=False)
+    return JsonResponse(getMonthlyView(request.user, *selected_period(request)), safe=False)
 
-@login_required(login_url="/users/loginpage/")
+@login_required
 def category_spent(request):    
-    return JsonResponse(category_spent_pichart(request.user), safe=False)
+    return JsonResponse(category_spent_pichart(request.user, *selected_period(request)), safe=False)
 
-@login_required(login_url="/users/loginpage/")
+@login_required
 def category_spent_amounts(request):    
-    return JsonResponse(category_pent_bar(request.user), safe=False)
+    return JsonResponse(category_pent_bar(request.user, *selected_period(request)), safe=False)
 
-@login_required(login_url="/users/loginpage/")
+@login_required
 def category_spent_daily(request):    
-    return JsonResponse(category_spent_bar_daily(request.user), safe=False)
+    return JsonResponse(category_spent_bar_daily(request.user, *selected_period(request)), safe=False)
       
-@login_required(login_url="/users/loginpage/")
+@login_required
 def annual_target_view(request):
     user = request.user
-    global year
 
     year = date.today().year
     if request.method == 'POST':
@@ -940,13 +931,12 @@ def annual_target_view(request):
     }  
     return render(request, 'expense/annually_target.html', context)
 
-@login_required(login_url="/users/loginpage/")
+@login_required
 def annual_get_target(request):
-    return JsonResponse(get_target_calc(request.user), safe=False)
+    return JsonResponse(get_target_calc(request.user, *selected_period(request)), safe=False)
 
-@login_required(login_url="/users/loginpage/")
+@login_required
 def category_get_view(request):
-    global category_view
     category_view ='Overall'
     if request.method=="POST":
         data = json.loads(request.body)
@@ -957,24 +947,23 @@ def category_get_view(request):
         category_view =  request.session.get("selected_category","Overall")
         return JsonResponse({'selected_category': category_view})
 
-@login_required(login_url="/users/loginpage/")
+@login_required
 def spentvstarget(request):
-    return JsonResponse(spentVstargetCalc(request.user), safe=False)
+    return JsonResponse(spentVstargetCalc(request.user, *selected_period(request)), safe=False)
     
     
-@login_required(login_url="/users/loginpage/")
+@login_required
 def incomevsspent(request):
-    return JsonResponse(incomeVsspentCalc(request.user), safe=False)
+    return JsonResponse(incomeVsspentCalc(request.user, *selected_period(request)), safe=False)
     
     
-@login_required(login_url="/users/loginpage/")
+@login_required
 def savingvstarget(request):
-    return JsonResponse(savingVstargetCalc(request.user), safe=False)
+    return JsonResponse(savingVstargetCalc(request.user, *selected_period(request)), safe=False)
 
-@login_required(login_url="/users/loginpage/")
+@login_required
 def annual_actual_view(request):
     user = request.user
-    global year
     year = date.today().year
     if request.method == 'POST':
         year = request.POST.get('year')
@@ -1004,40 +993,40 @@ def annual_actual_view(request):
     }  
     return render(request, 'expense/annually_actual.html', context)
 
-@login_required(login_url="/users/loginpage/")
+@login_required
 def annual_get_actual(request):
-    return JsonResponse(get_actual_calc(request.user), safe=False)
+    return JsonResponse(get_actual_calc(request.user, *selected_period(request)), safe=False)
 
-@login_required(login_url="/users/loginpage/")
+@login_required
 def annual_spent(request):
-    return JsonResponse(annual_spentCalc(request.user), safe=False)
+    return JsonResponse(annual_spentCalc(request.user, *selected_period(request)), safe=False)
     
     
-@login_required(login_url="/users/loginpage/")
+@login_required
 def annual_target(request):
-    return JsonResponse(annual_targetCalc(request.user), safe=False)
+    return JsonResponse(annual_targetCalc(request.user, *selected_period(request)), safe=False)
     
     
-@login_required(login_url="/users/loginpage/")
+@login_required
 def annual_income(request):
-    return JsonResponse(annual_incomeCalc(request.user), safe=False)
+    return JsonResponse(annual_incomeCalc(request.user, *selected_period(request)), safe=False)
 
-@login_required(login_url="/users/loginpage/")
+@login_required
 def annual_saving_target(request):
-    return JsonResponse(annual_saving_targetCalc(request.user), safe=False)
+    return JsonResponse(annual_saving_targetCalc(request.user, *selected_period(request)), safe=False)
 
-@login_required(login_url="/users/loginpage/")
+@login_required
 def annual_saving(request):
-    return JsonResponse(annual_savingCalc(request.user), safe=False)
+    return JsonResponse(annual_savingCalc(request.user, *selected_period(request)), safe=False)
 
-@login_required(login_url="/users/loginpage/")
+@login_required
 def balance_track_annual(request):
-    return JsonResponse(annual_balance_trackCalc(request.user), safe=False)
-@login_required(login_url="/users/loginpage/")
+    return JsonResponse(annual_balance_trackCalc(request.user, *selected_period(request)), safe=False)
+@login_required
 def balance_track_monthly(request):
-    return JsonResponse(monthly_balance_trackCalc(request.user), safe=False)
+    return JsonResponse(monthly_balance_trackCalc(request.user, *selected_period(request)), safe=False)
 
-@login_required(login_url="/users/loginpage/")
+@login_required
 def dashboard_view(request):
     user=request.user
     month_no = date.today().month
@@ -1057,7 +1046,7 @@ def dashboard_view(request):
     }
     return render(request,"expense/dashboard.html",context)
 
-@login_required(login_url="/users/loginpage/")
+@login_required
 def total_spent(request):
     year = date.today().year
     month_no = date.today().month
@@ -1065,53 +1054,53 @@ def total_spent(request):
 
 
 
-@login_required(login_url="/users/loginpage/")
+@login_required
 def current_balance(request):
     return JsonResponse(current_balance_calc_dashboard(request.user), safe=False)
 
-@login_required(login_url="/users/loginpage/")
+@login_required
 def fixed_fees_remaining(request):
     year = date.today().year
     month_no = date.today().month
     return JsonResponse(fixed_fees_remaining_calc(request.user,year,month_no), safe=False)
 
 
-@login_required(login_url="/users/loginpage/")
+@login_required
 def this_month_status(request):
     year = date.today().year
     month_no = date.today().month
     return JsonResponse(this_month_status_calc(request.user,year,month_no), safe=False)
 
-@login_required(login_url="/users/loginpage/")
+@login_required
 def this_month_spent_trend(request):
     return JsonResponse(spent_trend(request.user,date.today()), safe=False)
 
-@login_required(login_url="/users/loginpage/")
+@login_required
 def this_month_spent_percentage(request):
     return JsonResponse(this_month_spent_percentage_calc(request.user,date.today()), safe=False)
 
 
-@login_required(login_url="/users/loginpage/")
+@login_required
 def this_month_trans(request):
     return JsonResponse(this_month_trans_calc(request.user,date.today()), safe=False)
 
-@login_required(login_url="/users/loginpage/")
+@login_required
 def this_month_spent_percentage_inverse(request):
     return JsonResponse(this_month_target_calc(request.user,date.today()), safe=False)
 
-@login_required(login_url="/users/loginpage/")
+@login_required
 def this_month_spent_sub_categ_percentage(request):
     return JsonResponse(this_month_spent_sub_category_calc(request.user,date.today()), safe=False)
 
-@login_required(login_url="/users/loginpage/")
+@login_required
 def Expected_income_get(request):
-    return JsonResponse(Expected_income_calc(request.user), safe=False)
+    return JsonResponse(Expected_income_calc(request.user, *selected_period(request)), safe=False)
 
-@login_required(login_url="/users/loginpage/")
+@login_required
 def Expected_Saving_get(request):
-    return JsonResponse(Expected_Saving_calc(request.user), safe=False)
+    return JsonResponse(Expected_Saving_calc(request.user, *selected_period(request)), safe=False)
 
-@login_required(login_url="/users/loginpage/")
+@login_required
 def Saving_goal(request):
     user =request.user
     savings = SavingGoal.objects.filter(user_id=user)
@@ -1125,23 +1114,18 @@ def Saving_goal(request):
     goal_name = ""
     
     if request.method == 'POST':
-        global Goal_id
         Goal_id = request.POST.get('Saving_goal')
         if not Goal_id:
             return redirect('Saving_goal')
+        request.session['selected_goal_id'] = Goal_id
         
         goal = SavingGoal.objects.get(user_id=user,id=Goal_id)
         goal_name = goal.Goal_name
         goal_target = goal.Goal
         goal_due_date = goal.due_date
         goal_created_on = goal.create_date
-        account_current_balance = goal.Account.Balance
-        Remaining = goal_target - account_current_balance
-        
-        if Remaining >= goal_target:
-            Remaining = 0
-        
-        status =Target_status(goal_due_date,today_date,goal_created_on,Remaining,goal_target)  
+        goal_target = goal_target or 0
+        account_current_balance, Remaining, status = goal_summary(goal, today_date)
     sympol = "$" 
     
     if familyMemebers.objects.filter(user_id=user).exists():
@@ -1163,23 +1147,16 @@ def Saving_goal(request):
     }
     return render(request,"expense/savingGoal_view.html",context)
 
-@login_required(login_url="/users/loginpage/")
+@login_required
 def saving_goal_progress(request):
-    return JsonResponse(saving_goal_progresscalc(request.user,Goal_id),safe=False)
+    return JsonResponse(saving_goal_progresscalc(request.user, request.session.get('selected_goal_id')),safe=False)
 
 
-def saving_goal_progresscalc(user,goal_id):
-    if goal_id:
-        goal = SavingGoal.objects.get(user_id=user,id=Goal_id)
-        goal_target = goal.Goal
-        account_current_balance = goal.Account.Balance
-        Remaining = goal_target - account_current_balance
-        
-        account_current_balance_perc = account_current_balance*100/goal_target
-        Remaining_perc = Remaining*100/goal_target
-    
-        return [{'y': account_current_balance_perc, 'label': 'Current balabce'}, {'y': Remaining_perc, 'label': 'Remaining'}]
-    return 
+def saving_goal_progresscalc(user, goal_id):
+    if not goal_id:
+        return []
+    goal = SavingGoal.objects.filter(user_id=user, id=goal_id).first()
+    return goal_progress(goal) if goal else []
 
     
 def Target_status(goal_due_date,today_date,goal_created_on,Remaining,goal_target):
@@ -1196,6 +1173,6 @@ def Target_status(goal_due_date,today_date,goal_created_on,Remaining,goal_target
     
     return target_status
 
-@login_required(login_url="/users/loginpage/")
+@login_required
 def accounts_view(request):
     return render(request,"expense/account_view.html")
