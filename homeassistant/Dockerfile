@@ -12,6 +12,7 @@ RUN pip install --no-cache-dir --upgrade pip && \
 
 COPY . ./
 COPY homeassistant/run.py /opt/moneynut/run.py
+COPY homeassistant/ha_sensors_loop.py /opt/moneynut/ha_sensors_loop.py
 
 EXPOSE 8090
 CMD ["python", "/opt/moneynut/run.py"]
