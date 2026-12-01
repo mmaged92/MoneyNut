@@ -67,6 +67,9 @@ os.execvp(
         "0.0.0.0:8090",
         "--workers",
         "2",
+        # Pages load several charts at once; threads let each worker serve them in parallel.
+        "--threads",
+        "4",
         "--timeout",
         "120",
         "--access-logfile",

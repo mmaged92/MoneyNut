@@ -1,7 +1,8 @@
 from django.shortcuts import render, redirect
 from budgetapp.jsonresponse import JsonResponse
 from django.urls import reverse
-from budgetapp.period import selected_period
+from budgetapp.period import selected_period, choose_month, choose_year
+from expense import reports
 from budgetapp.goals import goal_summary, goal_progress
 import json
 from django.contrib.auth.decorators import login_required
@@ -214,7 +215,7 @@ def add_family(request):
     return render(request,'family/family_add.html',{"isfamily":isfamily})
 
 def send_welcome_email(user_email, token):
-    subject = 'MonyNut Invitation'
+    subject = 'MoneyNut invitation'
     html_message = render_to_string('family/invitation.html', {
         'user_email': user_email,
         'token':token
@@ -744,127 +745,11 @@ def target_saving_calc(family_id,d_s,d_e):
 
 
 def monthly_balance_trackCalc(family_id, year, month):
-    
-    accounts = Accounts.objects.filter(family_id=family_id, account_type__in = ['Chequing','Saving'])
-    monthly_accounts_balance = 0
-    monthly_account__balance_list = []
-    month_no = next(int(n) for n, m in month_dict.items() if m == month)
-    d_s = datetime(year,month_no,1)
-    d_e = d_s + relativedelta(months=1) - timedelta(days=1)
-    month_title = month_dict_add[month_no]
-    date = d_s
-    balance = 0
-    for account in accounts:  
-           
-        income = trans.objects.aggregate(total=Sum('amount', filter=Q(family_id=family_id, Accounts_id =account, IO ='income',
-                                                                              date__lt=date)))['total'] or 0
-        transfer_in = trans.objects.aggregate(total=Sum('amount', filter=Q(family_id=family_id, Accounts_id =account,
-                                                                                   IO='transfer-in', 
-                                                                                   date__lt=date)))['total'] or 0
-        transfer_out = trans.objects.aggregate(total=Sum('amount', filter=Q(family_id=family_id, Accounts_id =account,
-                                                                                    IO='transfer-out',
-                                                                                    date__lt=date)))['total'] or 0
-        
-        expense = trans.objects.aggregate(total=Sum('amount', filter=Q(family_id=family_id, Accounts_id =account,
-                                                                               IO='expense', 
-                                                                               date__lt=date)))['total'] or 0
-        try : 
-            balance = balance + income + transfer_in - transfer_out - expense  + account.Starting_balance
-        except Exception:
-            balance = balance + income + transfer_in - transfer_out - expense
-            
-    monthly_accounts_balance = balance    
-    while(date <= d_e):
-        for account in accounts:  
-           
-            income = trans.objects.aggregate(total=Sum('amount', filter=Q(family_id=family_id, Accounts_id =account, IO ='income',
-                                                                              date=date)))['total'] or 0
-            transfer_in = trans.objects.aggregate(total=Sum('amount', filter=Q(family_id=family_id, Accounts_id =account,
-                                                                                   IO='transfer-in', 
-                                                                                   date=date)))['total'] or 0
-            transfer_out = trans.objects.aggregate(total=Sum('amount', filter=Q(family_id=family_id, Accounts_id =account,
-                                                                                    IO='transfer-out',
-                                                                                    date=date)))['total'] or 0
-        
-            expense = trans.objects.aggregate(total=Sum('amount', filter=Q(family_id=family_id, Accounts_id =account,
-                                                                               IO='expense', 
-                                                                               date=date)))['total'] or 0
-                
-            monthly_accounts_balance = monthly_accounts_balance + income + transfer_in - transfer_out - expense
-            # if date.month == account.Starting_balance_date.month and date.day == account.Starting_balance_date.day:
-            #     monthly_accounts_balance = monthly_accounts_balance + account.Starting_balance
-        
-        datedisplay = date.strftime("%b/%d")
-        monthly_account__balance_list.append({"label": datedisplay, "y": round(monthly_accounts_balance,2)})           
-        # print(monthly_account__balance_list,monthly_account__balance_list )
-        date = date +timedelta(days=1)   
-         
-    return monthly_account__balance_list
+    return reports.daily_balance({'family_id': family_id}, year, month_list.index(month) + 1)
 
 
 def monthly_balance_tracker_fam(family_id, year, month):
-    accounts = Accounts.objects.filter(family_id=family_id, account_type__in = ['Chequing','Saving'])
-    accounts_balance = 0
-    account__balance_list = []
-    d_s = datetime(year,1,1)
-    balance = 0
-    for account in accounts:  
-           
-        income = trans.objects.aggregate(total=Sum('amount', filter=Q(family_id=family_id, Accounts_id =account, IO ='income',
-                                                                              date__lt=d_s)))['total'] or 0
-        transfer_in = trans.objects.aggregate(total=Sum('amount', filter=Q(family_id=family_id, Accounts_id =account,
-                                                                                   IO='transfer-in', 
-                                                                                   date__lt=d_s)))['total'] or 0
-        transfer_out = trans.objects.aggregate(total=Sum('amount', filter=Q(family_id=family_id, Accounts_id =account,
-                                                                                    IO='transfer-out',
-                                                                                    date__lt=d_s)))['total'] or 0
-        
-        expense = trans.objects.aggregate(total=Sum('amount', filter=Q(family_id=family_id, Accounts_id =account,
-                                                                               IO='expense', 
-                                                                               date__lt=d_s)))['total'] or 0
-        
-        try : 
-            if d_s.year > account.Starting_balance_date.year:
-                balance = balance + income + transfer_in - transfer_out - expense  + account.Starting_balance
-        except Exception:
-            balance = balance + income + transfer_in - transfer_out - expense
-            
-    accounts_balance = balance
-    for month_no in range(1,13):
-        d_s = datetime(year,month_no,1)
-        d_e = d_s + relativedelta(months=1) - timedelta(days=1)
-        month_title = month_dict_add[month_no]
-        for account in accounts:
-            
-            income = trans.objects.aggregate(total=Sum('amount', filter=Q(family_id=family_id, Accounts_id =account, IO ='income',
-                                                                              date__range=(d_s, d_e))))['total'] or 0
-            transfer_in = trans.objects.aggregate(total=Sum('amount', filter=Q(family_id=family_id, Accounts_id =account,
-                                                                                   IO='transfer-in', 
-                                                                                   date__range=(d_s, d_e))))['total'] or 0
-            transfer_out = trans.objects.aggregate(total=Sum('amount', filter=Q(family_id=family_id, Accounts_id =account,
-                                                                                    IO='transfer-out',
-                                                                                    date__range=(d_s, d_e))))['total'] or 0
-        
-            expense = trans.objects.aggregate(total=Sum('amount', filter=Q(family_id=family_id, Accounts_id =account,
-                                                                               IO='expense', 
-                                                                               date__range=(d_s, d_e))))['total'] or 0    
-            
-            
-            accounts_balance = accounts_balance + income + transfer_in - transfer_out - expense
-            
-            
-            if d_s.month == account.Starting_balance_date.month and d_s.year == account.Starting_balance_date.year:
-                accounts_balance = accounts_balance + account.Starting_balance
-            
-            
-        account__balance_list.append({month_title: round(accounts_balance,2)} )
-    
-        
-    return account__balance_list
-
-
-
-
+    return reports.balance_by_month({'family_id': family_id}, year)
 
 
 @login_required
@@ -881,15 +766,7 @@ def monthly_view(request):
     year = date.today().year
     month_no = date.today().month
     month = month_dict[month_no]
-    if request.method == 'POST':
-        year = request.POST.get('year')
-        year = int(year)
-        month = request.POST.get('month')
-        request.session["selected_year"] = year
-        request.session["selected_month"] = month
-    else:
-        year = request.session.get("selected_year", year)
-        month = request.session.get("selected_month", month)
+    year, month = choose_month(request)
     
    
     
@@ -981,146 +858,12 @@ def balance_track_monthly(request):
 
 ################### Annual view family ##################
 def get_target_calc(family_id, year, month):
-    
-    target_list = []
-
-    categories = categories_table.objects.filter(family_id=family_id).exclude(categories_name__in=['credit card payment', 'refund or cashback','transfer','income'])        
-    
-    for category in categories:
-        category_dict = {"category": category.categories_name}
-        
-        for month_no in range(1,13):
-            month = month_dict[month_no]
-            month_title = month_dict_add[month_no]        
-            try:
-                target = budget_target.objects.aggregate(total=Sum('target', filter=Q(family_id=family_id,category_id = category.id, year=year , month = month)))['total'] or 0
-            except Exception:
-                target = 0
-            if target == 0:
-                continue
-            category_dict[month_title] = target
-        
-        try:
-            Category_target_total = budget_target.objects.aggregate(total=Sum('target', filter=Q(family_id=family_id,category_id = category.id, year=year)))['total'] or 0
-            
-        except Exception:
-            Category_target_total = 0
-        if Category_target_total == 0:
-            continue 
-        category_dict['Total_Target'] = round(Category_target_total,2)
-        target_list.append(category_dict)   
-    
-    
-    
-    category_dict = {"category": "Total"}    
-    for month_no in range(1,13):
-        month = month_dict[month_no]
-        month_title = month_dict_add[month_no]
-        try:
-            target_total = budget_target.objects.aggregate(total=Sum('target', filter=Q(family_id=family_id, month=month, year=year)))['total'] or 0
-        except Exception:
-            target_total = 0
-        category_dict[month_title] = target_total
-        
-        
-    try:
-        target_total = budget_target.objects.aggregate(total=Sum('target', filter=Q(family_id=family_id, year=year)))['total'] or 0
-            
-    except Exception:
-        target_total = 0
-    category_dict['Total_Target'] = target_total
-    target_list.append(category_dict)  
-    
-    
-    return target_list
+    return reports.annual_target({'family_id': family_id}, year)
 
 
 def get_actual_calc(family_id, year, month):
-    
-    actual_list = []
+    return reports.annual_actual({'family_id': family_id}, year)
 
-    categories = categories_table.objects.filter(family_id=family_id).exclude(categories_name__in=['credit card payment', 'refund or cashback','transfer','income'])        
-    
-    for category in categories:
-        category_dict = {"category": category.categories_name}
-        
-        for month_no in range(1,13):
-            d_s = datetime(year, month_no, 1)
-            d_e = d_s + relativedelta(months=1) - timedelta(days=1)
-            month_title = month_dict_add[month_no]        
-
-            actual_total_month = trans.objects.aggregate(total=Sum('amount', filter=Q(family_id=family_id, IO='expense',category_id=category ,date__range=(d_s, d_e))))['total'] or 0
-
-            category_dict[month_title] = round(actual_total_month,2)
-            
-        d_s = datetime(year, 1, 1)
-        d_e = datetime(year, 12, 31)
-
-        Category_actual_annual_total = trans.objects.aggregate(total=Sum('amount', filter=Q(family_id=family_id, IO='expense',category_id=category ,date__range=(d_s, d_e))))['total'] or 0
-         
-    
-        try:
-            Category_target_total = budget_target.objects.aggregate(total=Sum('target', filter=Q(family_id=family_id,category_id = category.id, date__range=(d_s, d_e))))['total'] or 0
-            
-        except Exception:
-            Category_target_total = 0
-            
-        if Category_actual_annual_total ==0 and Category_target_total ==0:
-            continue
-            
-        category_dict['Total_Actual'] = round(Category_actual_annual_total,2)
-        category_dict['Total_Target'] = round(Category_target_total,2)
-        
-        if "unassigned" == category.categories_name :
-            Status = "-"
-        elif Category_target_total > Category_actual_annual_total:
-            Status = "Under Budget"
-        elif Category_target_total < Category_actual_annual_total:
-            Status = "Over Budget"
-        else:
-            Status = "On Budget"
-            
-        category_dict['Status'] =  Status
-          
-        actual_list.append(category_dict)   
-    
-    
-    
-    category_dict = {"category": "Total"}    
-    for month_no in range(1,13):
-        d_s = datetime(year, month_no, 1)
-        d_e = d_s + relativedelta(months=1) - timedelta(days=1)
-        month_title = month_dict_add[month_no]
-        actual_month_total = trans.objects.aggregate(total=Sum('amount', filter=Q(family_id=family_id,IO='expense', date__range=(d_s, d_e))
-                                                                & ~Q(category_id__categories_name__in=['credit card payment', 'refund or cashback','transfer','income'])))['total'] or 0        
-        category_dict[month_title] = round(actual_month_total,2)
-        
-    d_s = datetime(year, 1, 1)
-    d_e = datetime(year, 12, 31)       
-    actual_total = trans.objects.aggregate(total=Sum('amount', filter=Q(family_id=family_id,IO='expense', date__range=(d_s, d_e))
-                                                      & ~Q(category_id__categories_name__in=['credit card payment', 'refund or cashback','transfer','income'])))['total'] or 0     
-    category_dict['Total_Actual'] = round(actual_total,2)
-    
-    try:
-        target_total = budget_target.objects.aggregate(total=Sum('target', filter=Q(family_id=family_id, year=year)))['total'] or 0
-            
-    except Exception:
-        target_total = 0
-    category_dict['Total_Target'] = target_total
-    
-
-    if target_total > actual_total:
-        Status = "Under Budget"
-    elif target_total < actual_total:
-        Status = "Over Budget"
-    else:
-        Status = "On Budget"
-            
-    category_dict['Status'] =  Status   
-    
-    actual_list.append(category_dict)  
-    
-    return actual_list
 
 def annual_spentCalc(family_id, year, month):
     actual_list = []
@@ -1262,12 +1005,7 @@ def annual_target_view_fam(request):
         family_id = family_id.family_id
 
     year = date.today().year
-    if request.method == 'POST':
-        year = request.POST.get('year')
-        year = int(year)
-        request.session["selected_year"] = year
-    else:
-        year = request.session.get("selected_year", year)
+    year = choose_year(request)
         
     
     context = {
@@ -1293,12 +1031,7 @@ def annual_actual_view_fam(request):
         categories = categories_table.objects.filter(family_id=family_id).exclude(categories_name__in=['credit card payment', 'refund or cashback','transfer','income'])
 
     year = date.today().year
-    if request.method == 'POST':
-        year = request.POST.get('year')
-        year = int(year)
-        request.session["selected_year"] = year
-    else:
-        year = request.session.get("selected_year", year)
+    year = choose_year(request)
     
 
     context = {

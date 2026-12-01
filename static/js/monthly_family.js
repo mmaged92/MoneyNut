@@ -123,7 +123,7 @@ async function initGrid() {
       { field: 'category', filter: true },
       { field: 'Total_spent', filter: true },
       { field: 'Total_Target', filter: true },
-      { field: 'Remianing', filter: true },
+      { field: 'Remianing', headerName: 'Remaining', filter: true },
       { field: 'Status', filter: true },
     ],
   };
