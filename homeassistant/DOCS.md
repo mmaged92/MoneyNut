@@ -7,5 +7,5 @@ On the first start only, the app imports `/share/moneynut-db.sqlite3` when that
 file exists and its persistent database does not. Delete the import copy from
 `share` after verifying the migration.
 
-For remote access, route `home.moneynut.xyz` through Cloudflare Tunnel to
+For remote access, route `moneynut.online` through Cloudflare Tunnel to
 `http://192.168.4.27:8090` and protect it with Cloudflare Access.
