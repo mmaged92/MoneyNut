@@ -33,6 +33,7 @@ const MONEY_OUT = new Set(['expense', 'transfer-out']);
 const money = new Intl.NumberFormat('en-CA', { style: 'currency', currency: 'CAD' });
 
 let gridApi;
+let CATEGORIES = [];
 let rows = [];
 const filters = { from: '', to: '', account: '', reviewOnly: false };
 
@@ -176,6 +177,7 @@ async function reload() {
 async function init() {
   const [categories, accounts] = await Promise.all([api('/trans/keyword/category'), api('/trans/account_get')]);
 
+  CATEGORIES = categories;
   const bulk = document.getElementById('mnBulkCat');
   for (const c of categories) bulk.add(new Option(c, c));
   const acc = document.getElementById('mnAccount');
@@ -216,6 +218,7 @@ async function init() {
     },
     onSelectionChanged: () => {
       const n = gridApi.getSelectedRows().length;
+      document.getElementById('mnSplitOpen').style.display = n === 1 ? '' : 'none';
       document.getElementById('mnSelCount').textContent = n;
       document.getElementById('mnSelection').classList.toggle('show', n > 0);
     },
@@ -288,5 +291,54 @@ document.getElementById('mnAutocat').addEventListener('click', async (e) => {
 document.getElementById('mnRemember').addEventListener('click', rememberKeyword);
 document.getElementById('mnToastNo').addEventListener('click', hideToast);
 document.getElementById('mnToastClose').addEventListener('click', hideToast);
+
+// ---------- split one transaction into parts
+let splitting = null;
+function splitRow(amount = '', category = '') {
+  const row = document.createElement('div');
+  row.className = 'd-flex gap-2 mb-1 mn-split-row';
+  const amt = document.createElement('input');
+  amt.type = 'number'; amt.step = '0.01'; amt.min = '0.01'; amt.className = 'form-control form-control-sm';
+  amt.style.width = '130px'; amt.value = amount; amt.setAttribute('aria-label', 'Amount');
+  const sel = document.createElement('select');
+  sel.className = 'form-select form-select-sm w-auto'; sel.setAttribute('aria-label', 'Category');
+  for (const c of CATEGORIES) sel.add(new Option(c, c, false, c === category));
+  amt.addEventListener('input', updateSplitLeft);
+  row.append(amt, sel);
+  document.getElementById('mnSplitRows').appendChild(row);
+}
+function updateSplitLeft() {
+  const used = [...document.querySelectorAll('.mn-split-row input')].reduce((t, i) => t + (Number(i.value) || 0), 0);
+  const left = Math.round((Number(splitting.Amount) - used) * 100) / 100;
+  const el = document.getElementById('mnSplitLeft');
+  el.textContent = money.format(left);
+  el.className = left === 0 ? 'text-success' : 'text-danger';
+}
+document.getElementById('mnSplitOpen').addEventListener('click', () => {
+  splitting = gridApi.getSelectedRows()[0];
+  document.getElementById('mnSplitDesc').textContent = `${splitting.Description} (${money.format(splitting.Amount)})`;
+  document.getElementById('mnSplitRows').replaceChildren();
+  splitRow(splitting.Amount, splitting.Category);
+  splitRow('', splitting.Category);
+  updateSplitLeft();
+  document.getElementById('mnSplit').style.display = '';
+});
+document.getElementById('mnSplitAdd').addEventListener('click', () => { splitRow(); updateSplitLeft(); });
+document.getElementById('mnSplitCancel').addEventListener('click', () => { document.getElementById('mnSplit').style.display = 'none'; });
+document.getElementById('mnSplitSave').addEventListener('click', async () => {
+  const parts = [...document.querySelectorAll('.mn-split-row')].map((r) => ({
+    amount: r.querySelector('input').value, category: r.querySelector('select').value,
+  })).filter((p) => Number(p.amount) > 0);
+  const res = await fetch(url('/trans/split/'), {
+    method: 'POST',
+    headers: { 'X-CSRFToken': getCookie('moneynut_csrftoken'), 'Content-Type': 'application/json' },
+    body: JSON.stringify({ transaction_id: splitting.transaction_id, parts }),
+  });
+  const body = await res.json();
+  if (!res.ok) { alertBanner(body.error || 'Could not split'); return; }
+  document.getElementById('mnSplit').style.display = 'none';
+  await reload();
+  alertBanner(`Split into ${body.ids.length} transactions.`, 'success');
+});
 
 init();
