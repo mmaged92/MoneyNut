@@ -10,6 +10,12 @@
 
 <span class="loader"></span>
 <div class="container">
+    {% if needs_review %}
+    <div class="alert alert-warning d-flex align-items-center justify-content-between py-2 mt-2" role="status">
+        <span><i class="fa-solid fa-flag"></i> {{ needs_review }} transaction{{ needs_review|pluralize }} categorised automatically need{{ needs_review|pluralize:"s," }} a quick check.</span>
+        <a class="btn btn-sm btn-warning" href="{% url 'trans_view' %}?review=1">Review</a>
+    </div>
+    {% endif %}
     <div class="row">
         <div class="col-lg-4 col-md-4">
             <h1 class="heading" >{{month}} Overview </h1>

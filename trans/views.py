@@ -14,6 +14,8 @@ from django.contrib import messages
 import io
 from datetime import datetime
 from family.models import familyMemebers
+from .services import build_model, apply_prediction, auto_categorize_unassigned, recurring_charges, training_rows
+from .autocat import suggest_keyword, evaluate, RULE_CATEGORIES
 import logging
 
 logger = logging.getLogger(__name__)
@@ -135,6 +137,9 @@ def trans_add(request):
 
                 keywords = list(categorization.objects.filter(user_id=user).select_related('category_id__main_category_id'))
                 unassigned = cats('unassigned', 'unassigned')
+                model, names = build_model(user)
+                categories_by_id = {c.id: c for c in categories_table.objects.filter(user_id=user).select_related('main_category_id')}
+                imported = auto_count = 0
 
                 with db_transaction.atomic():
                     for description, date, amount in parsed:
@@ -142,8 +147,10 @@ def trans_add(request):
                         match = match_keyword(keywords, description)
                         if match and match.category_id:
                             category, category_main = match.category_id, match.category_id.main_category_id
+                            source = 'keyword'
                         else:
                             category, category_main = unassigned
+                            source = 'manual'
 
                         if card_type == 'Credit' and is_card_payment(text):
                             category, category_main = cats('credit card payment', 'credit card payment')
@@ -180,12 +187,20 @@ def trans_add(request):
                             category, category_main = cats('income', 'income')
 
                         # Skip rows already imported (same file uploaded twice, overlapping statements).
-                        fields = dict(user_id=user, description=description, date=date, amount=abs(amount),
-                                      category_id=category, main_category_id=category_main, IO=IO,
-                                      Accounts_id=account_id)
-                        if not trans.objects.filter(**fields).exists():
-                            trans.objects.create(family_id=family_id, **fields)
-                return redirect('/trans/?file_upload_success=1')
+                        # Matched on what the bank sent, so a category changed since then doesn't create a copy.
+                        if trans.objects.filter(user_id=user, description=description, date=date,
+                                                amount=abs(amount), Accounts_id=account_id).exists():
+                            continue
+                        if category != unassigned[0] and source != 'keyword':
+                            source = 'rule'
+                        t = trans(user_id=user, description=description, date=date, amount=abs(amount),
+                                  category_id=category, main_category_id=category_main, IO=IO,
+                                  Accounts_id=account_id, family_id=family_id, category_source=source)
+                        if IO == 'expense' and category == unassigned[0]:
+                            auto_count += apply_prediction(t, model, names, categories_by_id)
+                        t.save()
+                        imported += 1
+                return redirect(f'/trans/?file_upload_success=1&imported={imported}&auto={auto_count}')
             except Exception:
                 logger.exception("CSV import failed for user %s", user.pk)
                 return redirect('/trans/?file_upload_fail=1')
@@ -218,7 +233,7 @@ def trans_add(request):
                 family_id = family_id.family_id
             else:
                 family_id = None     
-            if not trans.objects.filter(user_id=user, description=description,date=date,amount=amount, category_id = category,main_category_id= category_main,IO = IO, Accounts_id=account_id).exists():
+            if not trans.objects.filter(user_id=user, description=description,date=date,amount=amount, Accounts_id=account_id).exists():
                 trans.objects.create(user_id=user,description=description,date=date,amount=amount, category_id = category,main_category_id= category_main ,IO = IO, Accounts_id=account_id, family_id=family_id)
             Single_entry_success = False
             return redirect('/trans/?Single_entry_success=1')
@@ -238,30 +253,143 @@ def trans_edit(request):
 
 @login_required
 def trans_all(request):
-    user = request.user
-    transactions = trans.objects.filter(user_id=user)
-    
+    """All of the user's transactions, newest first, in one query."""
+    rows = (trans.objects.filter(user_id=request.user)
+            .select_related('category_id', 'main_category_id', 'Accounts_id__Bank')
+            .order_by('-date', '-id'))
     transactions_list = []
-    for transaction in transactions:
-        
-        try: 
-            main_category = transaction.main_category_id.category_name
-        except Exception:
-            main_category = "*********"
-        
-        
-        
-        if transaction.category_id == None:
-            transactions_list.append({'Description': transaction.description, "Date": transaction.date, "Amount":transaction.amount, "IO":transaction.IO
-                                  , "Bank":transaction.Accounts_id.account_name,"Category":'***********',"Category_Main":main_category,
-                                  "Account Name":transaction.Accounts_id.account_name, "Account Number": transaction.Accounts_id.account_number,"Account Type":transaction.Accounts_id.account_type,
-                                  "Bank":transaction.Accounts_id.Bank.Bank,"category_id":"", "transaction_id":transaction.id, "Account_id":transaction.Accounts_id.id})
-        else:
-            transactions_list.append({'Description': transaction.description, "Date": transaction.date, "Amount":transaction.amount, "IO":transaction.IO
-                                  , "Bank":transaction.Accounts_id.account_name,"Category":transaction.category_id.categories_name,"Category_Main":main_category,
-                                  "Account Name":transaction.Accounts_id.account_name,"Account Number":transaction.Accounts_id.account_number, "Account Type":transaction.Accounts_id.account_type,
-                                  "Bank":transaction.Accounts_id.Bank.Bank,"category_id":transaction.category_id.id, "transaction_id":transaction.id, "Account_id":transaction.Accounts_id.id})
+    for t in rows:
+        account = t.Accounts_id
+        transactions_list.append({
+            "transaction_id": t.id,
+            "Date": t.date,
+            "Description": t.description,
+            "Amount": t.amount,
+            "IO": t.IO,
+            "Category": t.category_id.categories_name if t.category_id else "unassigned",
+            "category_id": t.category_id.id if t.category_id else "",
+            "Category_Main": t.main_category_id.category_name if t.main_category_id else "",
+            "Account Name": account.account_name if account else "",
+            "Account_id": account.id if account else "",
+            "Account Number": account.account_number if account else "",
+            "Account Type": account.account_type if account else "",
+            "Bank": account.Bank.Bank if account and account.Bank else "",
+            "needs_review": t.needs_review,
+            "source": t.category_source,
+            "confidence": t.auto_confidence,
+            "reason": t.auto_reason,
+            "notes": t.notes,
+        })
     return JsonResponse(transactions_list, safe=False)
+
+
+def remember_suggestion(user, transaction):
+    """After a manual change, offer to make it a keyword rule if the merchant shows up elsewhere."""
+    category = transaction.category_id
+    if transaction.IO != 'expense' or not category or category.categories_name in RULE_CATEGORIES:
+        return None
+    keyword = suggest_keyword(transaction.description)
+    if not keyword or categorization.objects.filter(user_id=user, keyword__iexact=keyword).exists():
+        return None
+    # Count exactly what "apply to similar" would change, using the same keyword match.
+    others = (trans.objects.filter(user_id=user, IO='expense', description__icontains=keyword)
+              .exclude(id=transaction.id).exclude(category_id=category)
+              .exclude(category_id__categories_name__in=RULE_CATEGORIES - {'unassigned'}).count())
+    return {"keyword": keyword, "category": category.categories_name,
+            "similar_count": others, "transaction_id": transaction.id}
+
+
+def _ids(data):
+    ids = data.get('ids') or data.get('transaction_id') or []
+    return ids if isinstance(ids, list) else [ids]
+
+
+@login_required
+def review_approve(request):
+    """Mark automatically categorised transactions as checked."""
+    if request.method != 'POST':
+        return JsonResponse({'error': 'Invalid method'}, status=405)
+    updated = trans.objects.filter(user_id=request.user, id__in=_ids(json.loads(request.body)),
+                                   needs_review=True).update(needs_review=False, category_source='confirmed')
+    return JsonResponse({'status': 'approved', 'count': updated})
+
+
+@login_required
+def bulk_category(request):
+    """Set one category on many transactions at once."""
+    if request.method != 'POST':
+        return JsonResponse({'error': 'Invalid method'}, status=405)
+    data = json.loads(request.body)
+    category = get_object_or_404(categories_table, user_id=request.user, categories_name=data.get('category'))
+    qs = trans.objects.filter(user_id=request.user, id__in=_ids(data))
+    count = qs.update(category_id=category, main_category_id=category.main_category_id,
+                      category_source='manual', needs_review=False, auto_confidence=None, auto_reason='')
+    if category.categories_name == 'income':
+        qs.update(IO='income')
+    elif category.categories_name == 'refund or cashback':
+        qs.update(IO='income')
+    elif category.categories_name not in ('transfer', 'credit card payment'):
+        qs.update(IO='expense')
+    return JsonResponse({'status': 'updated', 'count': count,
+                         'main_cat': category.main_category_id.category_name if category.main_category_id else ''})
+
+
+@login_required
+def remember_keyword(request):
+    """Save a keyword rule from a manual change, optionally applying it to similar transactions."""
+    if request.method != 'POST':
+        return JsonResponse({'error': 'Invalid method'}, status=405)
+    user = request.user
+    data = json.loads(request.body)
+    keyword = (data.get('keyword') or '').strip()
+    category = get_object_or_404(categories_table, user_id=user, categories_name=data.get('category'))
+    if len(keyword) < 2:
+        return JsonResponse({'error': 'Keyword too short'}, status=400)
+    family = familyMemebers.objects.filter(user_id=user).first()
+    categorization.objects.get_or_create(user_id=user, keyword=keyword, category_id=category,
+                                         defaults={'family_id': family.family_id if family else None})
+    applied = 0
+    if data.get('apply_similar'):
+        applied = (trans.objects.filter(user_id=user, IO='expense', description__icontains=keyword)
+                   .exclude(category_id__categories_name__in=RULE_CATEGORIES - {'unassigned'})
+                   .exclude(category_id=category)
+                   .update(category_id=category, main_category_id=category.main_category_id,
+                           category_source='keyword', needs_review=False, auto_confidence=None, auto_reason=''))
+    return JsonResponse({'status': 'saved', 'applied': applied})
+
+
+@login_required
+def autocategorize(request):
+    """Run the learned model over unassigned expenses."""
+    if request.method != 'POST':
+        return JsonResponse({'error': 'Invalid method'}, status=405)
+    return JsonResponse({'status': 'done', 'count': auto_categorize_unassigned(request.user)})
+
+
+@login_required
+def autocat_status(request):
+    """Counts for the review banner, a self-test of the model, and detected recurring charges."""
+    user = request.user
+    base = trans.objects.filter(user_id=user)
+    return JsonResponse({
+        'needs_review': base.filter(needs_review=True).count(),
+        'unassigned_expenses': base.filter(IO='expense', category_id__categories_name='unassigned').count(),
+        'learned_from': len(training_rows(user)),
+        'self_test': evaluate(training_rows(user)),
+        'recurring': recurring_charges(user),
+    })
+
+
+@login_required
+def notes_update(request):
+    if request.method != 'PUT':
+        return JsonResponse({'error': 'Invalid method'}, status=405)
+    data = json.loads(request.body)
+    t = get_object_or_404(trans, user_id=request.user, id=data.get('transaction_id'))
+    t.notes = (data.get('new_value') or '')[:500]
+    t.save(update_fields=['notes'])
+    return JsonResponse({'status': 'updated', 'new_value': t.notes})
+
 
 @login_required
 
@@ -331,9 +459,15 @@ def category_update(request):
         elif new_value not in ('transfer', 'credit card payment'):
             # transfers and card payments keep their direction (in/out, debit/credit side)
             update_value.IO = 'expense'
+        update_value.category_source = 'manual'
+        update_value.needs_review = False
+        update_value.auto_confidence = None
+        update_value.auto_reason = ''
         update_value.save()
         main_cat = new_category_id.main_category_id
-        return JsonResponse({'status': 'updated', 'new_value': new_value, 'main_cat': main_cat.category_name if main_cat else ''})
+        return JsonResponse({'status': 'updated', 'new_value': new_value,
+                             'main_cat': main_cat.category_name if main_cat else '',
+                             'suggestion': remember_suggestion(user, update_value)})
     return JsonResponse({'error': 'Invalid method'}, status=405)
 
 @login_required
@@ -354,6 +488,8 @@ def IO_update(request):
         if category:
             update_value.category_id = category
             update_value.main_category_id = category.main_category_id
+            update_value.category_source = 'manual'
+            update_value.needs_review = False
         update_value.save()
 
         return JsonResponse({'status': 'updated', 'new_value': new_value})

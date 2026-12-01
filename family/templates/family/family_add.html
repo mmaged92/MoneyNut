@@ -41,13 +41,13 @@
     </div>
 {%endif %}
 {% if request.GET.invalid_token %}
-    <div class="alert alert-danger alert-dismissible fade show" role="alert">
+    <div class="alert alert-danger d-flex justify-content-between align-items-center alert-dismissible fade show" role="alert">
         That token doesn't match any family. Check the invitation email and try again.
         <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
     </div>
 {% endif %}
 {% if request.GET.already_in_family %}
-    <div class="alert alert-warning alert-dismissible fade show" role="alert">
+    <div class="alert alert-warning d-flex justify-content-between align-items-center alert-dismissible fade show" role="alert">
         You're already part of a family. Leave it first to join another one.
         <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
     </div>
