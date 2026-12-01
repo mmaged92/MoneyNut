@@ -17,6 +17,12 @@ urlpatterns = [
     path('IO_update/',views.IO_update,name="IO_update"),
     path('account_update/',views.account_update,name="account_update"),
     path('delete/',views.transaction_delete,name="transaction_delete"),
+    path('notes_update/',views.notes_update,name="notes_update"),
+    path('review/approve/',views.review_approve,name="review_approve"),
+    path('bulk_category/',views.bulk_category,name="bulk_category"),
+    path('remember/',views.remember_keyword,name="remember_keyword"),
+    path('autocategorize/',views.autocategorize,name="autocategorize"),
+    path('autocat_status/',views.autocat_status,name="autocat_status"),
 
     path('keyword/',views.keyword_insert,name="keyword"),
     path('keyword/all',views.keyword_all,name="keyword_all"),
