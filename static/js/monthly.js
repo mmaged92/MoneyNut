@@ -108,7 +108,7 @@ async function Balance() {
 }
 
 async function initGrid() {
-  const category_date = await fetchCategorySpentData();
+  const category_date = await fetchBreakdown('group');
   const data_category_spent = await fetchCategorySpentDataamounts();
   const dailyspent = await fetchdailyspent();
   const spentvstargetchart = await spentvstarget();
@@ -176,9 +176,11 @@ async function initGrid() {
     data: [
       {
         type: 'pie',
-
-        toolTipContent: '{name}: <strong>{y}%</strong>',
-        indexLabel: '{name} - {y}%',
+        cursor: 'pointer',
+        yValueFormatString: '#,##0.00$',
+        toolTipContent: '{label}: <strong>{y}</strong> (#percent%)',
+        indexLabel: '{label} - #percent%',
+        click: (e) => window.mnShowSlice(e.dataPoint, 'selected'),
         dataPoints: category_date,
       },
     ],
@@ -201,13 +203,15 @@ async function initGrid() {
         color: '#B0D0B0',
         legendMarkerColor: 'grey',
         dataPointWidth: 5,
-        yValueFormatString: '#,##0.## $',
+        yValueFormatString: '#,##0.00$',
         legendText: 'Date',
         dataPoints: dailyspent,
       },
     ],
   });
   chartbardaily.render();
+  window.mnDailyChart = chartbardaily;
+  fillDailyPicker();
 
   var chartspentVSTarget = new CanvasJS.Chart('chartspentVSTarget', {
     animationEnabled: true,
@@ -224,7 +228,7 @@ async function initGrid() {
     data: [
       {
         type: 'column',
-        yValueFormatString: '#,##0.## $',
+        yValueFormatString: '#,##0.00$',
         dataPoints: spentvstargetchart,
       },
     ],
@@ -246,7 +250,7 @@ async function initGrid() {
     data: [
       {
         type: 'column',
-        yValueFormatString: '#,##0.## $',
+        yValueFormatString: '#,##0.00$',
         dataPoints: incomevsspentchart,
       },
     ],
@@ -269,7 +273,7 @@ async function initGrid() {
       data: [
         {
           type: 'column',
-          yValueFormatString: '#,##0.## $',
+          yValueFormatString: '#,##0.00$',
           dataPoints: targetsaving,
         },
       ],
@@ -324,3 +328,29 @@ window.addEventListener('load', function () {
     // content.style.display = 'block';
   }, 1000);
 });
+
+
+// ---------- spending breakdown for the selected month, pie click, daily filter
+async function fetchBreakdown(by) {
+  const res = await fetch(window.moneyNutUrl(`/expense/dashboard/spent_breakdown/?by=${by}&period=selected`));
+  return res.ok ? res.json() : [];
+}
+
+async function fillDailyPicker() {
+  const pick = document.getElementById('mnDailyPick');
+  if (!pick) return;
+  const [cats, groups] = await Promise.all([fetchBreakdown('category'), fetchBreakdown('group')]);
+  for (const [list, id] of [[cats, 'mnDailyCats'], [groups, 'mnDailyGroups']]) {
+    const box = document.getElementById(id);
+    for (const item of list) box.appendChild(new Option(`${item.label} (${window.mnMoney(item.y)})`, `${item.kind}:${item.id}`));
+  }
+  pick.addEventListener('change', async () => {
+    const [kind, id] = (pick.value || ':').split(':');
+    const q = kind ? `?kind=${kind}&id=${id}` : '';
+    const res = await fetch(window.moneyNutUrl(`/expense/monthly_view/category_spent_daily/${q}`));
+    const chart = window.mnDailyChart;
+    chart.options.data[0].dataPoints = await res.json();
+    chart.options.title.text = pick.value ? `Daily Spent: ${pick.selectedOptions[0].text.replace(/ \(.*\)$/, '')}` : 'Daily Spent';
+    chart.render();
+  });
+}

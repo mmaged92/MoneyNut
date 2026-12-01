@@ -92,7 +92,7 @@ async function initGrid() {
   fetchStatus();
 
   const Spent_data = await fetchSpent();
-  const Spent_Pie = await fetchSpentPercentage();
+  const Spent_Pie = await fetchBreakdown('group');
 
   const Subcat_spent = await fetchsubcatData();
   const Subcat_spent_inverse = await fetchsubcatDataInverse();
@@ -155,6 +155,9 @@ async function initGrid() {
         indexLabelFontSize: 17,
         indexLabel: '{label} - #percent%',
         toolTipContent: '<b>{label}:</b> {y} (#percent%)',
+        yValueFormatString: '#,##0.00$',
+        cursor: 'pointer',
+        click: (e) => window.mnShowSlice(e.dataPoint),
         dataPoints: Spent_Pie,
       },
     ],
@@ -244,4 +247,22 @@ window.addEventListener('resize', function () {
   if (chart) chart.render();
   if (chartPie) chartPie.render();
   if (chartBar) chartBar.render();
+});
+
+
+// ---------- spending breakdown, trend filter, slice details
+
+function csrf() {
+  const c = document.cookie.split('; ').find((x) => x.startsWith('moneynut_csrftoken='));
+  return c ? decodeURIComponent(c.split('=')[1]) : '';
+}
+
+async function fetchBreakdown(by) {
+  const res = await fetch(window.moneyNutUrl(`/expense/dashboard/spent_breakdown/?by=${by}`));
+  return res.ok ? res.json() : [];
+}
+
+document.getElementById('mnSetupClose')?.addEventListener('click', async () => {
+  document.getElementById('mnSetup').remove();
+  await fetch(window.moneyNutUrl('/expense/dashboard/hide_setup/'), { method: 'POST', headers: { 'X-CSRFToken': csrf() } });
 });
