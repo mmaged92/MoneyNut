@@ -26,6 +26,8 @@
     <div class="alert alert-success d-flex align-items-center alert-dismissible fade show" role="alert">
         <div class = "col-auto">
             <i class="fa-solid fa-circle-check"></i> File is Uploaded <strong>successfully</strong>
+            {% if request.GET.imported %}: {{ request.GET.imported }} new transaction{{ request.GET.imported|pluralize }}{% if request.GET.auto and request.GET.auto != "0" %},
+            {{ request.GET.auto }} categorised automatically. <a href="{% url 'trans_view' %}?review=1">Review them</a>{% endif %}.{% endif %}
             <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
         </div>
     </div>

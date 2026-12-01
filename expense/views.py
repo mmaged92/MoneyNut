@@ -1042,7 +1042,8 @@ def dashboard_view(request):
         "user_name" : user_name,
         "displayDate":displayDate,
         "month":month,
-        "isfamily": isfamily
+        "isfamily": isfamily,
+        "needs_review": trans.objects.filter(user_id=user, needs_review=True).count(),
     }
     return render(request,"expense/dashboard.html",context)
 

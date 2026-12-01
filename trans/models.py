@@ -21,6 +21,13 @@ class trans(models.Model):
     IO = models.CharField(max_length=255)
     Accounts_id = models.ForeignKey(Accounts, on_delete=models.CASCADE, null=True)
     family_id = models.ForeignKey(family, on_delete=models.CASCADE, null=True, blank=True)
+    # How the category was chosen: manual, keyword, rule (import direction rules),
+    # auto (learned model, waiting for review) or confirmed (auto, approved by the user).
+    category_source = models.CharField(max_length=20, default='manual')
+    needs_review = models.BooleanField(default=False, db_index=True)
+    auto_confidence = models.FloatField(null=True, blank=True)
+    auto_reason = models.CharField(max_length=255, blank=True, default='')
+    notes = models.CharField(max_length=500, blank=True, default='')
 
 class FileMapping(models.Model):
     account_id =  models.ForeignKey(Accounts, on_delete=models.CASCADE)
