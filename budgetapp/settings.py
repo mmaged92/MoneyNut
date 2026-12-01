@@ -178,6 +178,9 @@ EMAIL_PORT = 587
 EMAIL_USE_TLS = True
 EMAIL_HOST_USER = os.getenv("EMAIL_HOST_USER", "")
 EMAIL_HOST_PASSWORD = os.getenv("EMAIL_HOST_PASSWORD")
+DEFAULT_FROM_EMAIL = f"MoneyNut <{EMAIL_HOST_USER}>" if EMAIL_HOST_USER else "MoneyNut <webmaster@localhost>"
+EMAIL_TIMEOUT = 20
+SITE_URL = os.getenv("SITE_URL", "https://moneynut.online")
 
 SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
 SESSION_COOKIE_SECURE = os.getenv("DJANGO_SECURE_COOKIES", "false").lower() == "true"

@@ -35,7 +35,7 @@ const money = { format: (v) => window.mnMoney(v) };
 let gridApi;
 let CATEGORIES = [];
 let rows = [];
-const filters = { from: '', to: '', account: '', reviewOnly: false };
+const filters = { from: '', to: '', account: '', reviewOnly: false, alertOnly: false };
 
 // ---------- cell renderers (build DOM nodes, never HTML strings with bank text)
 function flagRenderer(params) {
@@ -50,6 +50,28 @@ function flagRenderer(params) {
   icon.setAttribute('aria-label', 'Confirm automatic category');
   icon.addEventListener('click', () => approve([d.transaction_id]));
   return icon;
+}
+
+function alertRenderer(params) {
+  const d = params.data;
+  if (!d || !d.alert) return '';
+  const el = document.createElement('button');
+  el.type = 'button';
+  if (d.alert === 'warn') { el.className = 'btn btn-link p-0 mn-warn'; el.textContent = '⚠'; }
+  else { el.className = 'badge bg-info text-dark border-0 mn-new'; el.textContent = 'New'; }
+  el.title = `${d.alert_reason}\nClick if this charge is fine.`;
+  el.setAttribute('aria-label', `Unusual: ${d.alert_reason}. Mark as fine`);
+  el.addEventListener('click', () => clearAlerts([d.transaction_id]));
+  return el;
+}
+
+async function clearAlerts(ids) {
+  if (!ids.length) return;
+  await api('/trans/alerts/clear/', 'POST', { ids });
+  for (const r of rows) if (ids.includes(r.transaction_id)) r.alert = '';
+  gridApi.refreshCells({ force: true });
+  gridApi.onFilterChanged();
+  refreshReviewBanner();
 }
 
 function amountRenderer(params) {
@@ -165,6 +187,11 @@ function refreshReviewBanner() {
   document.getElementById('mnReviewCount').textContent = n === 1 ? '1 transaction was' : `${n} transactions were`;
   banner.classList.toggle('d-none', n === 0);
   banner.classList.toggle('d-flex', n > 0);
+  const warn = rows.filter((r) => r.alert === 'warn').length;
+  const ab = document.getElementById('mnAlertBanner');
+  document.getElementById('mnAlertCount').textContent = warn === 1 ? '1 unusual charge' : `${warn} unusual charges`;
+  ab.classList.toggle('d-none', warn === 0);
+  ab.classList.toggle('d-flex', warn > 0);
 }
 
 // ---------- grid
@@ -192,6 +219,8 @@ async function init() {
     defaultColDef: { filter: true, sortable: true, resizable: true },
     columnDefs: [
       { headerName: '', field: 'needs_review', width: 50, cellRenderer: flagRenderer, filter: false, sortable: true },
+      { headerName: '', field: 'alert', width: 64, cellRenderer: alertRenderer, filter: false, sortable: true,
+        tooltipField: 'alert_reason' },
       { field: 'Date', editable: true, sort: 'desc', width: 120 },
       { field: 'Description', editable: true, flex: 2, minWidth: 220, tooltipField: 'Description' },
       { field: 'Amount', editable: true, cellRenderer: amountRenderer, width: 130, type: 'rightAligned',
@@ -207,10 +236,11 @@ async function init() {
     ],
     rowSelection: { mode: 'multiRow' },
     tooltipShowDelay: 300,
-    isExternalFilterPresent: () => !!(filters.from || filters.to || filters.account || filters.reviewOnly),
+    isExternalFilterPresent: () => !!(filters.from || filters.to || filters.account || filters.reviewOnly || filters.alertOnly),
     doesExternalFilterPass: (node) => {
       const d = node.data;
       if (filters.reviewOnly && !d.needs_review) return false;
+      if (filters.alertOnly && !d.alert) return false;
       if (filters.account && d['Account Name'] !== filters.account) return false;
       if (filters.from && d.Date < filters.from) return false;
       if (filters.to && d.Date > filters.to) return false;
@@ -243,6 +273,11 @@ async function init() {
   await reload();
   gridApi.setGridOption('loading', false);
 
+  if (new URLSearchParams(location.search).get('unusual')) {
+    document.getElementById('mnAlertOnly').checked = true;
+    filters.alertOnly = true;
+    gridApi.onFilterChanged();
+  }
   if (new URLSearchParams(location.search).get('review')) {
     document.getElementById('mnReviewOnly').checked = true;
     filters.reviewOnly = true;
@@ -264,13 +299,31 @@ document.getElementById('mnShowReview').addEventListener('click', () => {
   gridApi.onFilterChanged();
 });
 document.getElementById('mnClear').addEventListener('click', () => {
-  Object.assign(filters, { from: '', to: '', account: '', reviewOnly: false });
+  Object.assign(filters, { from: '', to: '', account: '', reviewOnly: false, alertOnly: false });
+  document.getElementById('mnAlertOnly').checked = false;
   for (const id of ['mnFrom', 'mnTo', 'mnAccount', 'mnSearch']) document.getElementById(id).value = '';
   document.getElementById('mnReviewOnly').checked = false;
   gridApi.setGridOption('quickFilterText', '');
   gridApi.onFilterChanged();
 });
 document.getElementById('mnApprove').addEventListener('click', () => approve(selectedIds()));
+document.getElementById('mnClearAlert').addEventListener('click', () => clearAlerts(selectedIds()));
+document.getElementById('mnAlertOnly').addEventListener('change', (e) => { filters.alertOnly = e.target.checked; gridApi.onFilterChanged(); });
+document.getElementById('mnShowAlerts').addEventListener('click', () => {
+  document.getElementById('mnAlertOnly').checked = true;
+  filters.alertOnly = true;
+  gridApi.onFilterChanged();
+});
+document.getElementById('mnScan').addEventListener('click', async (e) => {
+  e.target.disabled = true;
+  try {
+    const result = await api('/trans/alerts/scan/', 'POST');
+    await reload();
+    alertBanner(result.flagged
+      ? `${result.flagged} charge${result.flagged === 1 ? '' : 's'} in the last 30 days look unusual or are first-time merchants.`
+      : 'Nothing unusual in the last 30 days.', result.flagged ? 'warning' : 'success');
+  } finally { e.target.disabled = false; }
+});
 document.getElementById('mnBulkApply').addEventListener('click', () => {
   const cat = document.getElementById('mnBulkCat').value;
   if (cat) bulkCategory(selectedIds(), cat);

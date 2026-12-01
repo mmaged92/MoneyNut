@@ -28,6 +28,11 @@ class trans(models.Model):
     auto_confidence = models.FloatField(null=True, blank=True)
     auto_reason = models.CharField(max_length=255, blank=True, default='')
     notes = models.CharField(max_length=500, blank=True, default='')
+    # Unusual-spending flag: '' (none), 'new' (first time at this merchant) or 'warn'.
+    alert_level = models.CharField(max_length=10, blank=True, default='', db_index=True)
+    alert_reason = models.CharField(max_length=255, blank=True, default='')
+    alert_cleared = models.BooleanField(default=False)
+    alert_emailed = models.BooleanField(default=False)
 
 class FileMapping(models.Model):
     account_id =  models.ForeignKey(Accounts, on_delete=models.CASCADE)

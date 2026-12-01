@@ -14,7 +14,7 @@ from trans.services import recurring_charges
 
 from . import reports
 
-PERIOD_DAYS = {"weekly": 7, "every 2 weeks": 14, "monthly": 30.44, "yearly": 365}
+PERIOD_DAYS = {"weekly": 7, "every 2 weeks": 14, "twice a month": 15.22, "monthly": 30.44, "yearly": 365}
 NOT_SPENDING = ['credit card payment', 'refund or cashback', 'transfer', 'income']
 
 

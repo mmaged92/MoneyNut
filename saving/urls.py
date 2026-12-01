@@ -12,6 +12,7 @@ urlpatterns = [
     path('freq_update',views.freq_update, name="freq_update"),
     
     path('income',views.income_view, name="income_view"),
+    path('income/add_detected',views.add_detected_income, name="add_detected_income"),
     path('income/income_get',views.income_get, name="income_get"),
     path('income/income_freq_get',views.income_freq_get, name="income_freq_get"),
     path('income/delete_income',views.delete_income, name="delete_income"),
