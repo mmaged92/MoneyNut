@@ -58,9 +58,9 @@ os.environ["HA_SENSORS_USERNAME"] = options.get("ha_sensors_username", "")
 run("python", "manage.py", "migrate", "--noinput")
 run("python", "manage.py", "collectstatic", "--noinput")
 
-if options.get("ha_sensors", True) and os.environ.get("SUPERVISOR_TOKEN"):
-    # Publishes sensor.moneynut_* to Home Assistant every 15 minutes.
-    subprocess.Popen(["python", "/opt/moneynut/ha_sensors_loop.py"], cwd=ROOT)
+# Every 15 minutes: email notifications, and sensor.moneynut_* for Home Assistant when enabled.
+os.environ["HA_SENSORS_ENABLED"] = str(options.get("ha_sensors", True)).lower()
+subprocess.Popen(["python", "/opt/moneynut/ha_sensors_loop.py"], cwd=ROOT)
 
 os.execvp(
     "gunicorn",

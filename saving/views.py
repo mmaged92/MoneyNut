@@ -9,6 +9,8 @@ import json
 from .models import SavingTarget, SavingGoal, expectedIncome
 from accounts.models import Accounts
 from family.models import familyMemebers
+from django.urls import reverse
+from . import income_detect
 month_dict = {
     1: "January", 2: "February", 3: "March", 4: "April", 5: "May", 6: "June",
     7: "July", 8: "August", 9: "September", 10: "October", 11: "November", 12: "December"
@@ -296,7 +298,18 @@ def income_view(request):
         isfamily = True
     else:
         isfamily = False
-    return render(request, 'saving/income.html',{'frequency':distribution,"isfamily":isfamily})
+    return render(request, 'saving/income.html',{'frequency':distribution,"isfamily":isfamily,
+                                                 "detected": income_detect.detect(request.user)})
+
+
+@login_required
+def add_detected_income(request):
+    """Add the expected-income entries for one (or every) detected recurring income source."""
+    if request.method == "POST":
+        keys = [request.POST.get("key")] if request.POST.get("key") else [s["key"] for s in income_detect.detect(request.user)]
+        added = sum(income_detect.add_to_expected(request.user, k) for k in keys)
+        return redirect(f"{reverse('income_view')}?added={added}")
+    return redirect("income_view")
 
 @login_required
 def income_get(request):

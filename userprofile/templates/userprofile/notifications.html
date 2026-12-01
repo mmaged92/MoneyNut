@@ -1,0 +1,77 @@
+{% extends "layout.html" %}
+
+{% block title %}Notifications{% endblock %}
+
+{% block content %}
+<div class="container my-3" style="max-width: 760px">
+  <h1 class="heading mb-3">Email notifications</h1>
+
+  {% for m in messages %}
+  <div class="alert alert-{% if m.tags == 'error' %}danger{% else %}success{% endif %} d-flex justify-content-between align-items-center alert-dismissible fade show" role="status">
+    {{ m }}<button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+  </div>
+  {% endfor %}
+
+  {% if not email_ready %}
+  <div class="alert alert-warning d-flex" role="status">
+    <span>MoneyNut can't send email yet: the server's email account isn't set up. In Home Assistant, open the MoneyNut add-on → Configuration and fill in <strong>email_host_user</strong> (your Gmail address) and <strong>email_host_password</strong> (a Gmail app password).</span>
+  </div>
+  {% endif %}
+
+  <div class="card p-3 mb-3">
+    <h2 class="h5">Send notifications to</h2>
+    {% if emails %}
+    <ul class="list-group mb-3">
+      {% for e in emails %}
+      <li class="list-group-item d-flex justify-content-between align-items-center">
+        {{ e.email }}
+        <form method="post" class="m-0">{% csrf_token %}
+          <input type="hidden" name="action" value="remove"><input type="hidden" name="id" value="{{ e.id }}">
+          <button class="btn btn-sm btn-outline-danger" aria-label="Remove {{ e.email }}">Remove</button>
+        </form>
+      </li>
+      {% endfor %}
+    </ul>
+    {% else %}
+    <p class="text-muted">No email addresses yet.</p>
+    {% endif %}
+    <form method="post" class="d-flex gap-2 flex-wrap">{% csrf_token %}
+      <input type="hidden" name="action" value="add">
+      <label for="mnEmail" class="visually-hidden">Email address</label>
+      <input type="email" id="mnEmail" name="email" class="form-control" style="max-width: 340px" placeholder="name@example.com" required>
+      <button class="btn btn-primary">Add email</button>
+    </form>
+    {% if emails %}
+    <form method="post" class="mt-2">{% csrf_token %}
+      <input type="hidden" name="action" value="test">
+      <button class="btn btn-link btn-sm px-0">Send a test email</button>
+    </form>
+    {% endif %}
+  </div>
+
+  <div class="card p-3">
+    <h2 class="h5">What to send</h2>
+    <form method="post">{% csrf_token %}
+      <input type="hidden" name="action" value="prefs">
+      <div class="form-check mb-2">
+        <input class="form-check-input" type="checkbox" name="notify_unusual" id="nu" {% if profile.notify_unusual %}checked{% endif %}>
+        <label class="form-check-label" for="nu"><strong>Unusual charges</strong>: suspicious names, first purchases that are very large or tiny, amounts far above usual</label>
+      </div>
+      <div class="form-check mb-2 ms-4">
+        <input class="form-check-input" type="checkbox" name="notify_new_merchants" id="nn" {% if profile.notify_new_merchants %}checked{% endif %}>
+        <label class="form-check-label" for="nn">Also include every first-time merchant</label>
+      </div>
+      <div class="form-check mb-2">
+        <input class="form-check-input" type="checkbox" name="notify_over_budget" id="no" {% if profile.notify_over_budget %}checked{% endif %}>
+        <label class="form-check-label" for="no"><strong>Over budget</strong>: once a month, when spending passes the month's budget</label>
+      </div>
+      <div class="form-check mb-3">
+        <input class="form-check-input" type="checkbox" name="notify_bills" id="nb" {% if profile.notify_bills %}checked{% endif %}>
+        <label class="form-check-label" for="nb"><strong>Bills due tomorrow</strong>: recurring bills MoneyNut found in your statements</label>
+      </div>
+      <button class="btn btn-success">Save</button>
+    </form>
+    <p class="small text-muted mt-3 mb-0">Checked every 15 minutes. Each charge is emailed once; mark charges as fine on the Transactions page.</p>
+  </div>
+</div>
+{% endblock %}

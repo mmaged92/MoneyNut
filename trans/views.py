@@ -16,6 +16,7 @@ from datetime import datetime
 from family.models import familyMemebers
 from .services import build_model, apply_prediction, auto_categorize_unassigned, recurring_charges, training_rows
 from .autocat import suggest_keyword, evaluate, RULE_CATEGORIES
+from . import alerts
 import logging
 
 logger = logging.getLogger(__name__)
@@ -163,6 +164,8 @@ def trans_add(request):
                 model, names = build_model(user)
                 categories_by_id = {c.id: c for c in categories_table.objects.filter(user_id=user).select_related('main_category_id')}
                 imported = auto_count = 0
+                history = alerts.History(trans.objects.filter(user_id=user, IO='expense')
+                                         .values_list('description', 'amount'))
 
                 with db_transaction.atomic():
                     for description, date, amount in parsed:
@@ -221,6 +224,11 @@ def trans_add(request):
                                   Accounts_id=account_id, family_id=family_id, category_source=source)
                         if IO == 'expense' and category == unassigned[0]:
                             auto_count += apply_prediction(t, model, names, categories_by_id)
+                        if IO == 'expense':
+                            level, reason = alerts.assess(description, abs(amount), history,
+                                                          t.category_id.categories_name if t.category_id else "")
+                            t.alert_level, t.alert_reason = level, reason[:255]
+                            history.add(description, abs(amount))
                         t.save()
                         imported += 1
                 return redirect(f'/trans/?file_upload_success=1&imported={imported}&auto={auto_count}')
@@ -302,6 +310,8 @@ def trans_all(request):
             "confidence": t.auto_confidence,
             "reason": t.auto_reason,
             "notes": t.notes,
+            "alert": "" if t.alert_cleared else t.alert_level,
+            "alert_reason": t.alert_reason,
         })
     return JsonResponse(transactions_list, safe=False)
 
@@ -440,6 +450,23 @@ def split_transaction(request):
         original.notes = (original.notes + " (split)").strip()[:500]
         original.save()
     return JsonResponse({'status': 'split', 'ids': [original.id] + [t.id for t in created]})
+
+
+@login_required
+def alert_clear(request):
+    """Mark flagged transactions as fine (they stop showing and won't be emailed)."""
+    if request.method != 'POST':
+        return JsonResponse({'error': 'Invalid method'}, status=405)
+    n = trans.objects.filter(user_id=request.user, id__in=_ids(json.loads(request.body))).update(alert_cleared=True)
+    return JsonResponse({'status': 'cleared', 'count': n})
+
+
+@login_required
+def alert_scan(request):
+    """Check the last 30 days of spending for anything unusual."""
+    if request.method != 'POST':
+        return JsonResponse({'error': 'Invalid method'}, status=405)
+    return JsonResponse({'status': 'done', 'flagged': alerts.scan_recent(request.user, days=30)})
 
 
 @login_required

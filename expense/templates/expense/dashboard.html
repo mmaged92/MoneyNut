@@ -24,6 +24,12 @@
         </ol>
     </div>
     {% endif %}
+    {% if unusual %}
+    <div class="alert alert-danger d-flex align-items-center justify-content-between py-2 mt-2" role="status">
+        <span><span aria-hidden="true">⚠</span> {{ unusual }} unusual charge{{ unusual|pluralize }} to check.</span>
+        <a class="btn btn-sm btn-danger" href="{% url 'trans_view' %}?unusual=1">Check</a>
+    </div>
+    {% endif %}
     {% if bills_week %}
     <div class="alert alert-info d-flex align-items-center justify-content-between py-2 mt-2" role="status">
         <span><i class="fa-solid fa-calendar-day"></i> Bills due in the next 7 days:

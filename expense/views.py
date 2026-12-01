@@ -788,6 +788,7 @@ def dashboard_view(request):
         "needs_review": trans.objects.filter(user_id=user, needs_review=True).count(),
         "setup_steps": setup_steps(user),
         "bills_week": insights.upcoming_bills(user, days=7),
+        "unusual": trans.objects.filter(user_id=user, alert_level='warn', alert_cleared=False).count(),
     }
     return render(request,"expense/dashboard.html",context)
 
