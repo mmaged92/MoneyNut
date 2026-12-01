@@ -81,7 +81,7 @@ def saving_target_insert(user,freq, saving_amount, start_date, date_end):
 
 
 
-@login_required(login_url="/users/loginpage/")
+@login_required
 def saving_monthly_target(request):
     if request.method == "POST":
         freq = request.POST.get('frequency')       
@@ -113,7 +113,7 @@ def saving_monthly_target(request):
     
     return render(request, 'saving/saving_monthly_target.html',{'frequency':distribution,"isfamily":isfamily})
 
-@login_required(login_url="/users/loginpage/")
+@login_required
 def saving_target_get(request):
     user= request.user
     
@@ -129,11 +129,11 @@ def saving_target_get(request):
 
 
 
-@login_required(login_url="/users/loginpage/")
+@login_required
 def freq_get(request):
     return JsonResponse(distribution, safe=False)
 
-@login_required(login_url="/users/loginpage/")
+@login_required
 def delete_saving(request):
     user= request.user
     if request.method == 'DELETE':
@@ -152,7 +152,7 @@ def delete_saving(request):
 
 
 
-@login_required(login_url="/users/loginpage/")
+@login_required
 def saving_target_update(request):
     user= request.user
     if request.method == 'PUT':
@@ -167,7 +167,7 @@ def saving_target_update(request):
         return JsonResponse({'status':'updated','newValue':newValue})
     return JsonResponse({'error':'Invalid method'}, status = 405)
 
-@login_required(login_url="/users/loginpage/")
+@login_required
 def date_update(request):
     user= request.user
     if request.method == 'PUT':
@@ -186,7 +186,7 @@ def date_update(request):
         return JsonResponse({'status':'updated','newValue':newValue})
     return JsonResponse({'error':'Invalid method'}, status = 405)
 
-@login_required(login_url="/users/loginpage/")
+@login_required
 def freq_update(request):
     user= request.user
     if request.method == 'PUT':
@@ -195,18 +195,11 @@ def freq_update(request):
         saving_target_id = data.get('saving_target_id')
         year = data.get('year')
 
-        if newValue == 'annually':
-            update = SavingTarget.objects.get(user_id=user,id=saving_target_id)
-            update.frequency = 'annually'
-            update.save()
-        elif newValue == 'monthly':
-            update = SavingTarget.objects.get(user_id=user,id=saving_target_id)
-            update.frequency = 'monthly'
-            update.save()
-        else:
-            update = SavingTarget.objects.get(user_id=user,id=saving_target_id)
-            update.frequency = 'bi-weekly'
-            update.save()           
+        if newValue not in ('annually', 'monthly', 'semi-monthly', 'bi-weekly'):
+            return JsonResponse({'error': 'Unknown frequency'}, status=400)
+        update = SavingTarget.objects.get(user_id=user,id=saving_target_id)
+        update.frequency = newValue
+        update.save()
         return JsonResponse({'status':'updated','newValue':newValue})
     return JsonResponse({'error':'Invalid method'}, status = 405)
 ##################################################Income###################################################################
@@ -272,7 +265,7 @@ def income_insert(user,freq, amount, start_date, date_end):
 
 
 
-@login_required(login_url="/users/loginpage/")
+@login_required
 def income_view(request):
     if request.method == "POST":
         freq = request.POST.get('frequency')
@@ -305,7 +298,7 @@ def income_view(request):
         isfamily = False
     return render(request, 'saving/income.html',{'frequency':distribution,"isfamily":isfamily})
 
-@login_required(login_url="/users/loginpage/")
+@login_required
 def income_get(request):
     user= request.user
     Incomes = expectedIncome.objects.filter(user_id=user)
@@ -321,11 +314,11 @@ def income_get(request):
 
 
 
-@login_required(login_url="/users/loginpage/")
+@login_required
 def income_freq_get(request):
     return JsonResponse(distribution, safe=False)
 
-@login_required(login_url="/users/loginpage/")
+@login_required
 def delete_income(request):
     user= request.user
     if request.method == 'DELETE':
@@ -343,7 +336,7 @@ def delete_income(request):
 
 
 
-@login_required(login_url="/users/loginpage/")
+@login_required
 def income_update(request):
     user= request.user
     if request.method == 'PUT':
@@ -358,7 +351,7 @@ def income_update(request):
         return JsonResponse({'status':'updated','newValue':newValue})
     return JsonResponse({'error':'Invalid method'}, status = 405)
 
-@login_required(login_url="/users/loginpage/")
+@login_required
 def income_date_update(request):
     user= request.user
     if request.method == 'PUT':
@@ -376,7 +369,7 @@ def income_date_update(request):
         return JsonResponse({'status':'updated','newValue':newValue})
     return JsonResponse({'error':'Invalid method'}, status = 405)
 
-@login_required(login_url="/users/loginpage/")
+@login_required
 def income_freq_update(request):
     user= request.user
     if request.method == 'PUT':
@@ -425,7 +418,7 @@ def goal_table_get(user):
                           ,"Goal_name": goal.Goal_name, "Goal_created_on":goal.create_date, "Account":goal.Account.account_name})
     return goal_list
 
-@login_required(login_url="/users/loginpage/")
+@login_required
 def goal_view(request):
     user = request.user
     if request.method == 'POST':
@@ -456,11 +449,11 @@ def goal_view(request):
     return render(request, 'saving/saving_goal.html',context)
 
 
-@login_required(login_url="/users/loginpage/")
+@login_required
 def goal_get(request):
     return JsonResponse(goal_table_get(request.user), safe=False)
     
-@login_required(login_url="/users/loginpage/")
+@login_required
 def goal_delete(request):
     if request.method == 'DELETE':
         user= request.user
@@ -476,7 +469,7 @@ def goal_delete(request):
         return JsonResponse({'status': 'deleted'})
     return JsonResponse({'error': 'Invalid method'}, status=405)      
 
-@login_required(login_url="/users/loginpage/")
+@login_required
 def goal_name_update(request):
     if request.method == "PUT":
         user= request.user
@@ -490,7 +483,7 @@ def goal_name_update(request):
         return JsonResponse({'status': 'updated','newValue':newValue})
     return JsonResponse({'error': 'Invalid method'}, status=405)      
         
-@login_required(login_url="/users/loginpage/")
+@login_required
 def get_accounts(request):   
     user=request.user
     accounts = Accounts.objects.filter(user_id=user)
@@ -501,7 +494,7 @@ def get_accounts(request):
     return JsonResponse(account_list, safe=False)
     
     
-@login_required(login_url="/users/loginpage/")
+@login_required
 def goal_target_update(request):
     if request.method == "PUT":
         user= request.user
@@ -515,7 +508,7 @@ def goal_target_update(request):
         return JsonResponse({'status': 'updated','newValue':newValue})
     return JsonResponse({'error': 'Invalid method'}, status=405)    
 
-@login_required(login_url="/users/loginpage/")
+@login_required
 def goal_account_update(request):
     if request.method == "PUT":
         user= request.user
@@ -530,7 +523,7 @@ def goal_account_update(request):
         return JsonResponse({'status': 'updated','newValue':newValue})
     return JsonResponse({'error': 'Invalid method'}, status=405)    
     
-@login_required(login_url="/users/loginpage/")
+@login_required
 def goal_due_date_update(request):
     if request.method == "PUT":
         user= request.user

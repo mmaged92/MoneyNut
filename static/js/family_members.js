@@ -15,7 +15,7 @@ async function fetchData() {
   }
 }
 
-async function delete_member(id) {
+async function delete_member(id, invite_id) {
   // console.log(input)
   const isConfirmed = confirm('are you sure?');
   if (!isConfirmed) return;
@@ -29,7 +29,7 @@ async function delete_member(id) {
         'X-CSRFToken': getCookie('moneynut_csrftoken'),
         'Content-Type': 'application/json',
       },
-      body: JSON.stringify({ id }),
+      body: JSON.stringify({ id, invite_id }),
     },
   );
   window.location.reload();
@@ -64,7 +64,7 @@ async function myGridtransview() {
       {
         field: ' ',
         cellRenderer: (params) => {
-          const deleteIcon = `<i class="fa-solid fa-delete-left"  onclick="delete_member(${params.data.id})"></i>`;
+          const deleteIcon = `<i class="fa-solid fa-delete-left"  onclick="delete_member(${params.data.id ?? 'null'}, ${params.data.invite_id ?? 'null'})"></i>`;
           return `${deleteIcon} `;
         },
       },

@@ -152,9 +152,11 @@ def register(request):
 
 
 def logout_view(request):
-     if request.method == "POST":
-          logout(request)
-          return redirect("loginpage")
+    # Logging out changes state, so only a POST (the menu's Logout button) does it.
+    # A plain visit to /logout/ just goes back to the start page instead of crashing.
+    if request.method == "POST":
+        logout(request)
+    return redirect("loginpage")
 
 def about(request):
     return render(request, "about.html")
