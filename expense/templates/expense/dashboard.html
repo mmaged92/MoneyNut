@@ -1,5 +1,6 @@
 
 {%  extends "layout.html" %}
+{% load humanize %}
 
 {% block title %}Dashboard{% endblock %}
 
@@ -11,8 +12,11 @@
 <span class="loader"></span>
 <div class="container">
     {% if setup_steps %}
-    <div class="card my-2 p-3" role="region" aria-label="Getting started">
-        <h2 class="h6 mb-2">Getting started with MoneyNut</h2>
+    <div class="card my-2 p-3" role="region" aria-label="Getting started" id="mnSetup">
+        <div class="d-flex justify-content-between align-items-start">
+            <h2 class="h6 mb-2">Getting started with MoneyNut</h2>
+            <button type="button" class="btn-close" id="mnSetupClose" aria-label="Hide getting started for good" title="Don't show this again"></button>
+        </div>
         <ol class="mb-0 ps-3">
         {% for step in setup_steps %}
             <li class="mb-1">{% if step.done %}<span class="text-success">✓</span> <s class="text-muted">{{ step.label }}</s>{% else %}<a href="{{ step.url }}">{{ step.label }}</a>{% endif %}</li>
@@ -23,7 +27,7 @@
     {% if bills_week %}
     <div class="alert alert-info d-flex align-items-center justify-content-between py-2 mt-2" role="status">
         <span><i class="fa-solid fa-calendar-day"></i> Bills due in the next 7 days:
-        {% for b in bills_week %}<strong>{{ b.merchant|title }}</strong> ${{ b.typical_amount|floatformat:2 }} ({{ b.due|date:"M j" }}){% if not forloop.last %}, {% endif %}{% endfor %}</span>
+        {% for b in bills_week %}<strong>{{ b.merchant|title }}</strong> {{ b.typical_amount|floatformat:2|intcomma }}$ ({{ b.due|date:"M j" }}){% if not forloop.last %}, {% endif %}{% endfor %}</span>
         <a class="btn btn-sm btn-outline-primary" href="{% url 'insights_view' %}">All bills</a>
     </div>
     {% endif %}
@@ -78,7 +82,8 @@
         </div>
         <div class="col-lg-4 col-md-12 card-container mb-3">
             <div class='card chart'>
-                <div id="chartContainerPie" style="height: 370px; width: 100%;"></div>
+                <div id="chartContainerPie" style="height: 350px; width: 100%;"></div>
+                <p class="small text-muted text-center mb-1">Click a slice to see its transactions</p>
             </div>
         </div>    
     </div>

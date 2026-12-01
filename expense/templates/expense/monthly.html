@@ -56,6 +56,14 @@
                             </select>
                         </div>
                 </div> {% endcomment %}
+                <div class="d-flex justify-content-end align-items-center gap-2 px-3 pt-2">
+                    <label for="mnDailyPick" class="small text-muted mb-0">Show</label>
+                    <select id="mnDailyPick" class="form-select form-select-sm w-auto">
+                        <option value="">Total</option>
+                        <optgroup label="Categories" id="mnDailyCats"></optgroup>
+                        <optgroup label="Groups" id="mnDailyGroups"></optgroup>
+                    </select>
+                </div>
                 <div class="container justify-content-md-center">
                     <div id="chartContainerbardaily" style="height: 30vh; width: 100%; overflow: hidden;"></div>
                 </div>

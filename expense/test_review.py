@@ -336,7 +336,7 @@ class MoneyPrecisionTests(TestCase):
 
     def test_balance_is_exact_and_sent_as_number(self):
         r = self.client.get("/expense/dashboard/current_balance/")
-        self.assertEqual(r.json(), "$0.30")
+        self.assertEqual(r.json(), "0.30$")
         rows = self.client.get("/accounts/getaccounts/").json()
         self.assertEqual(rows[0]["account_balance"], 0.3)  # a JSON number, not "0.30"
 

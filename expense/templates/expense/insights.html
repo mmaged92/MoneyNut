@@ -11,13 +11,13 @@
     <div class="col-lg-6">
       <div class="card h-100 p-3">
         <h2 class="h5">End of {{ forecast.month_end|date:"F" }} forecast</h2>
-        <p class="display-6 mb-1 {% if forecast.end_of_month < 0 %}text-danger{% else %}text-success{% endif %}">{% if forecast.end_of_month < 0 %}−${{ forecast.end_of_month_abs|floatformat:2|intcomma }}{% else %}${{ forecast.end_of_month|floatformat:2|intcomma }}{% endif %}</p>
+        <p class="display-6 mb-1 {% if forecast.end_of_month < 0 %}text-danger{% else %}text-success{% endif %}">{% if forecast.end_of_month < 0 %}−{{ forecast.end_of_month_abs|floatformat:2|intcomma }}${% else %}{{ forecast.end_of_month|floatformat:2|intcomma }}${% endif %}</p>
         <p class="small text-muted mb-2">Expected Chequing + Saving balance on {{ forecast.month_end|date:"M j" }}.</p>
         <table class="table table-sm mb-0">
-          <tr><td>Balance today</td><td class="text-end">${{ forecast.today|floatformat:2|intcomma }}</td></tr>
-          <tr><td>+ Expected income still to come</td><td class="text-end text-success">${{ forecast.income_left|floatformat:2|intcomma }}</td></tr>
-          <tr><td>− Recurring bills still due</td><td class="text-end text-danger">${{ forecast.bills_left|floatformat:2|intcomma }}</td></tr>
-          <tr><td>− Budget left to spend (non-fixed categories)</td><td class="text-end text-danger">${{ forecast.budget_left|floatformat:2|intcomma }}</td></tr>
+          <tr><td>Balance today</td><td class="text-end">{{ forecast.today|floatformat:2|intcomma }}$</td></tr>
+          <tr><td>+ Expected income still to come</td><td class="text-end text-success">{{ forecast.income_left|floatformat:2|intcomma }}$</td></tr>
+          <tr><td>− Recurring bills still due</td><td class="text-end text-danger">{{ forecast.bills_left|floatformat:2|intcomma }}$</td></tr>
+          <tr><td>− Budget left to spend (non-fixed categories)</td><td class="text-end text-danger">{{ forecast.budget_left|floatformat:2|intcomma }}$</td></tr>
         </table>
       </div>
     </div>
@@ -26,7 +26,7 @@
       <div class="card h-100 p-3">
         <h2 class="h5">Upcoming bills (next 30 days)</h2>
         {% if bills %}
-        <p class="small text-muted mb-2">Found automatically from charges that repeat with a similar amount. Total ${{ bills_total|floatformat:2|intcomma }}.</p>
+        <p class="small text-muted mb-2">Found automatically from charges that repeat with a similar amount. Total {{ bills_total|floatformat:2|intcomma }}$.</p>
         <table class="table table-sm mb-0">
           <thead><tr><th>Due</th><th>Merchant</th><th>How often</th><th class="text-end">About</th></tr></thead>
           <tbody>
@@ -35,7 +35,7 @@
               <td>{{ b.due|date:"M j" }}{% if b.overdue %} <span class="badge bg-warning text-dark">expected</span>{% endif %}</td>
               <td>{{ b.merchant|title }}<div class="small text-muted">{{ b.category }}</div></td>
               <td>{{ b.frequency }}</td>
-              <td class="text-end">${{ b.typical_amount|floatformat:2|intcomma }}</td>
+              <td class="text-end">{{ b.typical_amount|floatformat:2|intcomma }}$</td>
             </tr>
           {% endfor %}
           </tbody>
@@ -57,9 +57,9 @@
           {% for r in vs_usual %}
             <tr>
               <td>{{ r.category }}</td>
-              <td class="text-end">${{ r.spent|floatformat:2|intcomma }}</td>
-              <td class="text-end">${{ r.usual_by_today|floatformat:2|intcomma }}</td>
-              <td class="text-end {% if r.difference > 0 %}text-danger{% else %}text-success{% endif %}">{% if r.difference > 0 %}+{% else %}−{% endif %}${{ r.difference_abs|floatformat:2|intcomma }}</td>
+              <td class="text-end">{{ r.spent|floatformat:2|intcomma }}$</td>
+              <td class="text-end">{{ r.usual_by_today|floatformat:2|intcomma }}$</td>
+              <td class="text-end {% if r.difference > 0 %}text-danger{% else %}text-success{% endif %}">{% if r.difference > 0 %}+{% else %}−{% endif %}{{ r.difference_abs|floatformat:2|intcomma }}$</td>
             </tr>
           {% endfor %}
           </tbody>
