@@ -20,6 +20,13 @@
         </ol>
     </div>
     {% endif %}
+    {% if bills_week %}
+    <div class="alert alert-info d-flex align-items-center justify-content-between py-2 mt-2" role="status">
+        <span><i class="fa-solid fa-calendar-day"></i> Bills due in the next 7 days:
+        {% for b in bills_week %}<strong>{{ b.merchant|title }}</strong> ${{ b.typical_amount|floatformat:2 }} ({{ b.due|date:"M j" }}){% if not forloop.last %}, {% endif %}{% endfor %}</span>
+        <a class="btn btn-sm btn-outline-primary" href="{% url 'insights_view' %}">All bills</a>
+    </div>
+    {% endif %}
     {% if needs_review %}
     <div class="alert alert-warning d-flex align-items-center justify-content-between py-2 mt-2" role="status">
         <span><i class="fa-solid fa-flag"></i> {{ needs_review }} transaction{{ needs_review|pluralize }} categorised automatically need{{ needs_review|pluralize:"s," }} a quick check.</span>

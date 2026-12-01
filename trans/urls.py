@@ -18,6 +18,7 @@ urlpatterns = [
     path('account_update/',views.account_update,name="account_update"),
     path('delete/',views.transaction_delete,name="transaction_delete"),
     path('notes_update/',views.notes_update,name="notes_update"),
+    path('split/',views.split_transaction,name="split_transaction"),
     path('review/approve/',views.review_approve,name="review_approve"),
     path('bulk_category/',views.bulk_category,name="bulk_category"),
     path('remember/',views.remember_keyword,name="remember_keyword"),

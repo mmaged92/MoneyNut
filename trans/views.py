@@ -404,6 +404,45 @@ def autocat_status(request):
 
 
 @login_required
+def split_transaction(request):
+    """Split one transaction into several with their own categories; the parts must add up."""
+    if request.method != 'POST':
+        return JsonResponse({'error': 'Invalid method'}, status=405)
+    data = json.loads(request.body)
+    original = get_object_or_404(trans, user_id=request.user, id=data.get('transaction_id'))
+    parts = data.get('parts') or []
+    try:
+        amounts = [Decimal(str(p['amount'])).quantize(Decimal('0.01')) for p in parts]
+    except Exception:
+        return JsonResponse({'error': 'Every part needs an amount'}, status=400)
+    if len(parts) < 2 or any(a <= 0 for a in amounts):
+        return JsonResponse({'error': 'Split into at least two positive amounts'}, status=400)
+    if sum(amounts) != original.amount:
+        return JsonResponse({'error': f'Parts add up to {sum(amounts)}, but the transaction is {original.amount}'}, status=400)
+    categories = []
+    for p in parts:
+        c = categories_table.objects.filter(user_id=request.user, categories_name=p.get('category')).first()
+        if c is None:
+            return JsonResponse({'error': f"Unknown category {p.get('category')!r}"}, status=400)
+        categories.append(c)
+    with db_transaction.atomic():
+        created = []
+        for amount, category in zip(amounts[1:], categories[1:]):
+            created.append(trans.objects.create(
+                user_id=original.user_id, family_id=original.family_id, description=original.description,
+                date=original.date, amount=amount, IO=original.IO, Accounts_id=original.Accounts_id,
+                category_id=category, main_category_id=category.main_category_id, category_source='manual',
+                notes=f"Split from transaction #{original.id}"))
+        original.amount = amounts[0]
+        original.category_id = categories[0]
+        original.main_category_id = categories[0].main_category_id
+        original.category_source, original.needs_review = 'manual', False
+        original.notes = (original.notes + " (split)").strip()[:500]
+        original.save()
+    return JsonResponse({'status': 'split', 'ids': [original.id] + [t.id for t in created]})
+
+
+@login_required
 def notes_update(request):
     if request.method != 'PUT':
         return JsonResponse({'error': 'Invalid method'}, status=405)
