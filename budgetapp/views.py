@@ -6,6 +6,8 @@ from django.contrib.auth import login, logout
 from .forms import CreateUserForm
 from django.contrib import messages
 from userprofile.models import UserProfile
+from django.conf import settings
+from family.models import invitationstatus
 # from django.contrib.auth.decorators import login_required
 
 # def main(request):
@@ -104,6 +106,15 @@ basic_main_category ={
                     'income':'income'
 }
 
+def registration_allowed(email):
+    """Open sign-up only if enabled, otherwise only for emails with a pending family invitation."""
+    if settings.ALLOW_PUBLIC_REGISTRATION:
+        return True
+    email = (email or "").strip()
+    return bool(email) and invitationstatus.objects.filter(
+        email_sent__iexact=email, invitation_status='invitation sent').exists()
+
+
 def loginpage(request):
     if request.method == "POST":
         form = AuthenticationForm(data=request.POST)
@@ -123,6 +134,8 @@ def register(request):
     form = CreateUserForm()
     if request.method == "POST":
         form = CreateUserForm(request.POST)
+        if not registration_allowed(request.POST.get("email")):
+            return redirect("/register/?invite_only=1")
         if form.is_valid():
             login(request, form.save())
             user = request.user

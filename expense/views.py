@@ -5,7 +5,7 @@ from target.models import budget_target, categories_table, main_category
 from django.contrib.auth.decorators import login_required
 from datetime import datetime, timedelta, date
 from dateutil.relativedelta import relativedelta
-from django.http import JsonResponse
+from budgetapp.jsonresponse import JsonResponse
 from budgetapp.period import selected_period
 from budgetapp.goals import goal_summary, goal_progress
 import json

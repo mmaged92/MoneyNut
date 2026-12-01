@@ -1,5 +1,5 @@
 from django.shortcuts import render, redirect
-from django.http import JsonResponse
+from budgetapp.jsonresponse import JsonResponse
 from django.urls import reverse
 from budgetapp.period import selected_period
 from budgetapp.goals import goal_summary, goal_progress

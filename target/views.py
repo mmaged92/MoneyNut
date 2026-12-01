@@ -2,7 +2,7 @@ from django.shortcuts import render, redirect
 from django.http import HttpResponse
 import csv
 from .models import categories_table, budget_target, main_category
-from django.http import JsonResponse
+from budgetapp.jsonresponse import JsonResponse
 import json
 from django.contrib.auth.decorators import login_required
 from datetime import datetime, timedelta
@@ -211,9 +211,8 @@ def fixed_fees_update(request):
         
         category_id = data.get('category_id')
         update = categories_table.objects.get(user_id=user,id=category_id)
-        if not categories_table.objects.filter(user_id=user,categories_name__iexact=newValue).exists():
-            update.Fixed_fees = newValue
-            update.save()
+        update.Fixed_fees = newValue is True or str(newValue).lower() in ('true', '1', 'on', 'yes')
+        update.save()
         return JsonResponse({'status': 'updated', 'newValue': newValue})
     return JsonResponse({'error': 'Invalid method'}, status=405)    
 

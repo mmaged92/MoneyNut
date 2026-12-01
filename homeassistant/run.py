@@ -47,6 +47,7 @@ os.environ.update(
             "csrf_trusted_origins", "https://home.moneynut.xyz"
         ),
         "DJANGO_SECURE_COOKIES": str(options.get("secure_cookies", True)).lower(),
+        "ALLOW_PUBLIC_REGISTRATION": str(options.get("allow_public_registration", False)).lower(),
         "EMAIL_HOST_USER": options.get("email_host_user", ""),
         "EMAIL_HOST_PASSWORD": options.get("email_host_password", ""),
     }

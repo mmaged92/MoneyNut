@@ -35,6 +35,9 @@ ALLOWED_HOSTS = [
     if host.strip()
 ]
 
+# Sign-up is invitation-only unless this is turned on.
+ALLOW_PUBLIC_REGISTRATION = os.getenv("ALLOW_PUBLIC_REGISTRATION", "false").lower() == "true"
+
 CSRF_TRUSTED_ORIGINS = [
     origin.strip()
     for origin in os.getenv("DJANGO_CSRF_TRUSTED_ORIGINS", "").split(",")
