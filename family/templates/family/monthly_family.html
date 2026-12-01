@@ -11,39 +11,9 @@
     <div class='row card-container'>
         <div class = 'col-12'>
             <div class = 'card-tv-1'>
-                <p class="heading " >Mounthly View : {{Month}}</p>
+                <p class="heading " >Monthly View: {{Month}} {{ selected_year }}</p>
                 <div class="container justify-content-md-center">
-                    <form action = {% url 'monthly_view_family'%} method = 'post'>
-                        {% csrf_token %}
-                        <div class="row">
-                            <div class="col-lg-2 col-md-6">
-                                <label> Year</label>
-                            </div>
-                            <div class="col-lg-2 col-md-6">
-                                <select name = 'year' style="width: 100%;">
-                                    <option value = ''>--select year--</option>
-                                    {% for year in years%}
-                                        <option value="{{ year }}" {% if year == selected_year %}selected{% endif %}>{{ year }}</option>
-                                    {% endfor %}
-                                </select>
-                            </div>
-                            <div class="col-lg-2 col-md-6">
-                                <label> Select Month </label>
-                            </div>
-
-                            <div class="col-lg-2 col-md-6">
-                                <select name = 'month' style="width: 100%;">
-                                    <option value = ''>--select Month--</option>
-                                    {% for month in months%}
-                                        <option value="{{ month }}" {% if month == selected_month %}selected{% endif %}>{{ month }}</option>
-                                    {% endfor %}
-                                </select>
-                            </div>
-                            <div class="col-lg-2 col-md-12">
-                                <button type='submit' class="btn btn-success btn-sm" style="width: 100%;" > Get <i class="fa-solid fa-magnifying-glass"></i></button>
-                            </div>
-                        </div>
-                    </form>
+                    {% url 'monthly_view_family' as nav_url %}{% include "_period_nav.html" with show_month=True %}
                 </div>
             </div>
         </div>

@@ -20,3 +20,36 @@ def selected_period(request):
     if month not in MONTHS:
         month = MONTHS[today.month - 1]
     return year, month
+
+
+def choose_month(request):
+    """Read the month picker (dropdowns or ‹ › arrows), remember it, return (year, month_name)."""
+    year, month = selected_period(request)
+    if request.method == 'POST':
+        try:
+            year = int(request.POST.get('year') or year)
+        except ValueError:
+            pass
+        if request.POST.get('month') in MONTHS:
+            month = request.POST['month']
+        shift = request.POST.get('shift')
+        if shift in ('-1', '1'):
+            index = year * 12 + MONTHS.index(month) + int(shift)
+            year, month = index // 12, MONTHS[index % 12]
+        request.session["selected_year"] = year
+        request.session["selected_month"] = month
+    return year, month
+
+
+def choose_year(request):
+    """Read the year picker (dropdown or ‹ › arrows), remember it, return the year."""
+    year, _ = selected_period(request)
+    if request.method == 'POST':
+        try:
+            year = int(request.POST.get('year') or year)
+        except ValueError:
+            pass
+        if request.POST.get('shift') in ('-1', '1'):
+            year += int(request.POST['shift'])
+        request.session["selected_year"] = year
+    return year

@@ -10,6 +10,16 @@
 
 <span class="loader"></span>
 <div class="container">
+    {% if setup_steps %}
+    <div class="card my-2 p-3" role="region" aria-label="Getting started">
+        <h2 class="h6 mb-2">Getting started with MoneyNut</h2>
+        <ol class="mb-0 ps-3">
+        {% for step in setup_steps %}
+            <li class="mb-1">{% if step.done %}<span class="text-success">✓</span> <s class="text-muted">{{ step.label }}</s>{% else %}<a href="{{ step.url }}">{{ step.label }}</a>{% endif %}</li>
+        {% endfor %}
+        </ol>
+    </div>
+    {% endif %}
     {% if needs_review %}
     <div class="alert alert-warning d-flex align-items-center justify-content-between py-2 mt-2" role="status">
         <span><i class="fa-solid fa-flag"></i> {{ needs_review }} transaction{{ needs_review|pluralize }} categorised automatically need{{ needs_review|pluralize:"s," }} a quick check.</span>

@@ -45,7 +45,7 @@
         <div class="offcanvas-body">
               <ul class="nav nav-pills flex-column mb-sm-auto mb-0 align-items-start" id="menu">
                   <li class="nav-item">
-                    <a class="nav-link text-truncate" href={% url 'dashboard_view' %} aria-current="true"><span class="ms-0 d-sm-inline "><i class="fa-solid fa-gauge"></i> DashBoard</span></a>
+                    <a class="nav-link text-truncate" href={% url 'dashboard_view' %} aria-current="true"><span class="ms-0 d-sm-inline "><i class="fa-solid fa-gauge"></i> Dashboard</span></a>
                   </li>
                   <li class="nav-item">
                         <a class="nav-link text-truncate"  href="#submenu1" data-bs-toggle="collapse" aria-current="true">
@@ -53,7 +53,7 @@
                         <ul class="collapse  nav flex-column ms-1" id="submenu1">
                             <li class="nav-item">
                                 <a class="nav-link text-truncate" href="{%url 'monthly_view'%}" aria-current="true"> <span class=" d-sm-inline ms-3"><i class="fa-solid fa-money-bill-trend-up"></i> Monthly View</span></a>
-                                <a class="nav-link text-truncate" href="{%url 'annual_actual_view'%}" aria-current="true"> <span class="d-sm-inline ms-3"><i class="fa-solid fa-money-bill-trend-up"></i> Annually View</span></a>
+                                <a class="nav-link text-truncate" href="{%url 'annual_actual_view'%}" aria-current="true"> <span class="d-sm-inline ms-3"><i class="fa-solid fa-money-bill-trend-up"></i> Annual View</span></a>
                                 <a class="nav-link text-truncate" href="{%url 'annual_target_view'%}" aria-current="true"> <span class="d-sm-inline ms-3"><i class="fa-solid fa-money-bill-trend-up"></i> Annual Target</span></a>
                                 <a class="nav-link text-truncate" href="{%url 'Saving_goal'%}" aria-current="true"> <span class="d-sm-inline ms-3"><i class="fa-solid fa-sack-dollar"></i> Saving Goal View</span></a>
                                 <a class="nav-link text-truncate" href="{%url 'accounts_view'%}" aria-current="true"> <span class="d-sm-inline ms-3"><i class="fa-solid fa-building-columns"></i> Accounts View</span></a>
@@ -81,8 +81,8 @@
                                 <a class="nav-link text-truncate" href="{%url 'add_bank'%}" aria-current="true"> <span class=" d-sm-inline ms-3"><i class="fa-solid fa-building-columns"></i> Add Bank</span></a>
                                 <a class="nav-link text-truncate" href="{%url 'keyword'%}" aria-current="true"> <span class=" d-sm-inline ms-3"><i class="fa-solid fa-equals"></i> Set Keywords</span></a>
                                 <a class="nav-link text-truncate" href="{%url 'target_insert'%}" aria-current="true"> <span class=" d-sm-inline ms-3"><i class="fa-regular fa-circle-dot"></i> Set Budget target</span></a>
-                                <a class="nav-link text-truncate" href="{%url 'family_invite'%}" aria-current="true"> <span class=" d-sm-inline ms-3"><i class="fa-solid fa-people-pulling"></i> Invite Family Memeber</span></a>
-                                <a class="nav-link text-truncate" href="{%url 'add_family'%}" aria-current="true"> <span class=" d-sm-inline ms-3"><i class="fa-solid fa-person-circle-plus"></i> Add Family Memeber with Token</span></a>
+                                <a class="nav-link text-truncate" href="{%url 'family_invite'%}" aria-current="true"> <span class=" d-sm-inline ms-3"><i class="fa-solid fa-people-pulling"></i> Invite Family Member</span></a>
+                                <a class="nav-link text-truncate" href="{%url 'add_family'%}" aria-current="true"> <span class=" d-sm-inline ms-3"><i class="fa-solid fa-person-circle-plus"></i> Join a Family with a Token</span></a>
                             </li>
                         </ul>
                   </li>
@@ -105,9 +105,9 @@
                             <i class="fa-solid fa-house-chimney-window"></i> <span class="ms-1 d-sm-inline">Family</span><i class="fa fa-caret-down"></i></a>
                         <ul class="collapse  nav flex-column ms-1" id="submenu5">
                             <li class="nav-item">
-                                <a class="nav-link text-truncate" href="{%url 'family_dashboard_view'%}" aria-current="true"> <span class="d-sm-inline ms-3"><i class="fa-solid fa-gauge"></i> Family DashBoard</span></a>
+                                <a class="nav-link text-truncate" href="{%url 'family_dashboard_view'%}" aria-current="true"> <span class="d-sm-inline ms-3"><i class="fa-solid fa-gauge"></i> Family Dashboard</span></a>
                                 <a class="nav-link text-truncate" href="{%url 'monthly_view_family'%}" aria-current="true"> <span class="d-sm-inline ms-3"><i class="fa-solid fa-money-bill-trend-up"></i> Family Monthly View</span></a>
-                                <a class="nav-link text-truncate" href="{%url 'annual_actual_view_family'%}" aria-current="true"> <span class="d-sm-inline ms-3"><i class="fa-solid fa-money-bill-trend-up"></i> Family Annually View</span></a>
+                                <a class="nav-link text-truncate" href="{%url 'annual_actual_view_family'%}" aria-current="true"> <span class="d-sm-inline ms-3"><i class="fa-solid fa-money-bill-trend-up"></i> Family Annual View</span></a>
                                 <a class="nav-link text-truncate" href="{%url 'annual_target_view_family'%}" aria-current="true"> <span class="d-sm-inline ms-3"><i class="fa-solid fa-money-bill-trend-up"></i> Family Annual Target View</span></a>
                                 <a class="nav-link text-truncate" href="{%url 'Saving_goal_family'%}" aria-current="true"> <span class="d-sm-inline ms-3"><i class="fa-solid fa-sack-dollar"></i> Family Saving Goal View</span></a>
                                 <a class="nav-link text-truncate" href="{%url 'trans_view_family'%}" aria-current="true"> <span class="d-sm-inline ms-3"><i class="fa-solid fa-table"></i> Family Transactions View</span></a>
@@ -192,7 +192,7 @@
         {% comment %} <div class="sidenav">
 
           <li class="mb-1"> 
-            <a href={% url 'dashboard_view' %}  class="btn btn-toggle align-items-center rounded collapsed">DashBoard</a>
+            <a href={% url 'dashboard_view' %}  class="btn btn-toggle align-items-center rounded collapsed">Dashboard</a>
           </li>
           <li class="mb-1">       
             <button class="btn btn-toggle align-items-center rounded collapsed" data-bs-toggle="collapse" data-bs-target="#Reports-collapse" aria-expanded="true">
@@ -261,9 +261,9 @@
             <div class="collapse show" id="family-collapse">
               <ul class="btn-toggle-nav list-unstyled fw-normal pb-1 small">
 
-                <li><a href="{% url 'family_dashboard_view' %}" >Family DashBoard</a></li>
+                <li><a href="{% url 'family_dashboard_view' %}" >Family Dashboard</a></li>
                 <li><a href="{%url 'monthly_view_family'%}" >Family Monthly View</a></li>
-                <li><a href="{%url 'annual_actual_view_family'%}" >Family Annually View</a></li>
+                <li><a href="{%url 'annual_actual_view_family'%}" >Family Annual View</a></li>
                 <li><a href="{%url 'annual_target_view_family'%}" >Family Annual Target View</a></li>
                 <li><a href="{%url 'Saving_goal_family'%}" >Family Saving Goal View</a></li>
                 <li><a href="{%url 'trans_view_family'%}" >Family Transactions View</a></li>

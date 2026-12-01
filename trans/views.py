@@ -38,6 +38,23 @@ DATE_FORMATS = ["%m/%d/%Y", "%Y-%m-%d", "%m/%d/%y", "%Y/%m/%d", "%m-%d-%Y",
                 "%b %d, %Y", "%d-%b-%Y", "%d %b %Y", "%B %d, %Y"]
 
 
+DATE_HEADERS = ("date", "transaction date", "trans date", "posted date", "posting date", "date posted", "transaction_date")
+DESC_HEADERS = ("description", "merchant", "details", "payee", "name", "transaction details", "memo", "transaction description")
+AMOUNT_HEADERS = ("amount", "amount (cad)", "cad", "cad$", "transaction amount", "value", "amount ($)")
+
+
+def detect_columns(headers):
+    """Guess (date, description, amount) columns from a CSV header row, or None."""
+    lookup = {h.strip().lower(): h for h in headers if h}
+    found = []
+    for options in (DATE_HEADERS, DESC_HEADERS, AMOUNT_HEADERS):
+        match = next((lookup[o] for o in options if o in lookup), None)
+        if match is None:
+            return None
+        found.append(match)
+    return tuple(found)
+
+
 def match_keyword(keywords, description):
     """First keyword whose text appears in the transaction description."""
     text = (description or "").lower()
@@ -107,7 +124,13 @@ def trans_add(request):
                 return redirect("trans_page")
             file_mapping = FileMapping.objects.filter(account_id=account_id).first()
             if file_mapping is None:
-                return redirect('/trans/?mapping_required=1')
+                # Most bank exports name their columns; set the mapping up automatically when we can.
+                detected = detect_columns(rows[0].keys()) if rows else None
+                if detected is None:
+                    return redirect('/trans/?mapping_required=1')
+                file_mapping = FileMapping.objects.create(account_id=account_id, Date_header_name=detected[0],
+                                                          Description_header_name=detected[1],
+                                                          Amount_header_name=detected[2])
             Date_column_name = file_mapping.Date_header_name
             Description_column_name = file_mapping.Description_header_name
             Amount_column_name = file_mapping.Amount_header_name
