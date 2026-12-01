@@ -30,7 +30,7 @@ const TYPE_LABELS = {
 };
 const MONEY_IN = new Set(['income', 'transfer-in', 'refund or cashback']);
 const MONEY_OUT = new Set(['expense', 'transfer-out']);
-const money = new Intl.NumberFormat('en-CA', { style: 'currency', currency: 'CAD' });
+const money = { format: (v) => window.mnMoney(v) };
 
 let gridApi;
 let CATEGORIES = [];

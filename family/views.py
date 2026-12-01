@@ -498,7 +498,7 @@ def fixed_fees_remaining_calc(family_id,year, month_no):
             fixed_fees_remaining += budget_target.objects.aggregate(total=Sum('target',filter=Q(family_id=family_id,category_id=category,date__range=(d_s, d_e))))['total'] or 0 
     
     sympol = "$"  
-    return f"{sympol}{fixed_fees_remaining:,.2f}"
+    return f"{fixed_fees_remaining:,.2f}{sympol}"
 
 
 
@@ -510,14 +510,14 @@ def total_spent_calc(family_id,year,month_no):
                                                                              date__range=(d_s,d_e))
                                                 & ~Q(category_id__categories_name__in=['credit card payment', 'refund or cashback','transfer','income'])))['total'] or 0
     sympol = "$"  
-    return f"{sympol}{expense:,.2f}"
+    return f"{expense:,.2f}{sympol}"
 
 
 
 def current_balance_calc_dashboard(family_id):
     total_accounts_balance = update_account_balance(family_id)
     sympol = "$"  
-    return f"{sympol}{total_accounts_balance:,.2f}"
+    return f"{total_accounts_balance:,.2f}{sympol}"
 
 
 
@@ -1133,10 +1133,10 @@ def Saving_goal(request):
         "Goal_name": goal_name,
         "savings": savings,
         "today_date":displayDate,
-        "target": f"{sympol}{goal_target:,.2f}",
-        "current_balance": f"{sympol}{account_current_balance:,.2f}",
+        "target": f"{goal_target:,.2f}{sympol}",
+        "current_balance": f"{account_current_balance:,.2f}{sympol}",
         "duedate":goal_due_date,
-        "remaining": f"{sympol}{Remaining:,.2f}",
+        "remaining": f"{Remaining:,.2f}{sympol}",
         "status" : status,
         "isfamily":True
     }

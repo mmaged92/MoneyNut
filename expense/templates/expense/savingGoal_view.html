@@ -7,6 +7,13 @@
 {% endblock %}
 
 {% block content %}
+{% if not savings %}
+    <div class="card-saving text-center py-5" role="region" aria-label="No saving goals yet">
+        <h1 class="heading">Saving Goals</h1>
+        <p class="text-muted mb-3">You don't have any saving goals yet. Set one up to track how close you are and whether you're on schedule.</p>
+        <a class="btn btn-success" href="{% url 'goal_view' %}"><i class="fa-solid fa-plus"></i> Set a saving goal</a>
+    </div>
+{% else %}
 
 {% comment %} <span class="loader"></span> {% endcomment %}
     <div class='card-saving '>
@@ -20,7 +27,7 @@
                     <select name = 'Saving_goal'style="width: 100%;" onchange="this.form.submit()">
                         <option value =''> Select Saving Goal </option>
                         {%for saving in savings%}
-                            <option value ={{saving.id}}> {{saving.Goal_name}}</option>
+                            <option value ={{saving.id}} {% if saving.id == selected_goal.id %}selected{% endif %}> {{saving.Goal_name}}</option>
                             {% endfor %}
                     </select>
                 </form>
@@ -78,12 +85,13 @@
         </div>       
     </div>
        
-
+    <p class="text-end mt-2"><a href="{% url 'goal_view' %}">Add or edit saving goals</a></p>
+{% endif %}
 {% endblock %}
 
 {% block extra_scripts %}
 
 {% load static %}  
-<script src="{% static 'js/savingGoal_view.js' %}" defer></script>
+{% if savings %}<script src="{% static 'js/savingGoal_view.js' %}" defer></script>{% endif %}
 <script src="https://cdn.canvasjs.com/canvasjs.min.js"></script>
 {% endblock %}

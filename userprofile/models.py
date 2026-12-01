@@ -14,3 +14,4 @@ class UserProfile(models.Model):
     Phone_number = models.CharField(max_length=30, null=True, blank=True)
     Job_Title = models.CharField(max_length=255, null=True, blank=True)
     Gender = models.CharField(max_length=255, null=True, blank=True)
+    hide_setup_checklist = models.BooleanField(default=False)

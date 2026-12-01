@@ -1,4 +1,4 @@
-from django.shortcuts import render, redirect
+from django.shortcuts import render, redirect, get_object_or_404
 from django.db.models import Q, Sum
 from trans.models import trans
 from target.models import budget_target, categories_table, main_category
@@ -211,20 +211,20 @@ def category_pent_bar(user, year, month):
         category_spent.append({'label': category.category_name,'y': category_month_spent_total })
     return category_spent 
     
-def category_spent_bar_daily(user, year, month):
-    category_spent=[]   
-    month_no = next(int(n) for n, m in month_dict.items() if m == month)
-    d_s = datetime(year,month_no,1)
-    date = d_s
-    d_e = d_s + relativedelta(months=1) - timedelta(days=1)
-
-    while(date <= d_e):    
-        Total_daily_spent = round(spent_day_sum(user,date),2)
-        datedisplay = date.strftime("%b/%d")
-        category_spent.append({'y': Total_daily_spent, 'label': datedisplay})
-        date = date + timedelta(days=1)
-
-    return category_spent     
+def category_spent_bar_daily(user, year, month, kind=None, ident=None):
+    """Spending per day of the month; all spending, or one group/category."""
+    first = date(year, month_list.index(month) + 1, 1)
+    last = first + relativedelta(months=1) - timedelta(days=1)
+    qs = trans.objects.filter(user_id=user, IO='expense', date__range=(first, last))
+    if kind in ('group', 'category'):
+        field = 'category_id' if kind == 'category' else 'main_category_id'
+        qs = qs.filter(**{f"{field}__isnull": True}) if not ident else qs.filter(**{field: ident})
+    per_day = {r['date']: r['total'] for r in qs.values('date').annotate(total=Sum('amount'))}
+    out, day = [], first
+    while day <= last:
+        out.append({'y': round(per_day.get(day, 0), 2), 'label': day.strftime("%b/%d")})
+        day += timedelta(days=1)
+    return out
 
 
 def income_calc(user,d_s,d_e):
@@ -401,12 +401,12 @@ def total_spent_calc(user,year,month_no):
                                                                                IO='expense', 
                                                                              date__range=(d_s,d_e)) & ~Q(category_id__categories_name__in=['credit card payment', 'refund or cashback','transfer','income'])))['total'] or 0
     sympol = "$"  
-    return f"{sympol}{expense:,.2f}"
+    return f"{expense:,.2f}{sympol}"
 
 def current_balance_calc_dashboard(user):
     total_accounts_balance = update_account_balance(user)
     sympol = "$"  
-    return f"{sympol}{total_accounts_balance:,.2f}"
+    return f"{total_accounts_balance:,.2f}{sympol}"
 
 def fixed_fees_remaining_calc(user,year, month_no):
     d_s = datetime(year,month_no,1)  
@@ -428,7 +428,7 @@ def fixed_fees_remaining_calc(user,year, month_no):
         print(date_today)
         print(fixed_fees_remaining)
     sympol = "$"  
-    return f"{sympol}{fixed_fees_remaining:,.2f}"
+    return f"{fixed_fees_remaining:,.2f}{sympol}"
 
 
 def this_month_status_calc(user,year,month_no):
@@ -442,32 +442,19 @@ def this_month_status_calc(user,year,month_no):
     
     return status
 
-def spent_trend(user,date):
-    year = date.year
-    month = date.month
-    day = date.day
-    date_counter = datetime(year,month,1) 
-    today = datetime(year,month,day) 
-    end_date = date_counter + relativedelta(months=1)-timedelta(days=1)
-    spent_list = []
-    expense = 0
-    while (date_counter <= end_date):
-    
-        expense += trans.objects.aggregate(total=Sum('amount', filter=Q(user_id=user,
-                                                                               IO='expense', 
-                                                                               date=date_counter) & ~Q(category_id__categories_name__in=['credit card payment', 'refund or cashback','transfer','income'])))['total'] or 0
-        
-        if date_counter <= today:
-            cummulative_spent = round(expense,2)
-        else:
-            cummulative_spent = ""
-            
-        datedisplay = date_counter.strftime("%b/%d")
-        spent_list.append({"y":cummulative_spent,"label":datedisplay})
-        date_counter = date_counter +timedelta(days=1)
-        
+def spent_trend(user, date):
+    """Cumulative spending for each day of this month (one query)."""
+    first = date.replace(day=1)
+    last = first + relativedelta(months=1) - timedelta(days=1)
+    qs = (trans.objects.filter(user_id=user, IO='expense', date__range=(first, last))
+          .exclude(category_id__categories_name__in=['credit card payment', 'refund or cashback', 'transfer', 'income']))
+    per_day = {r['date']: r['total'] for r in qs.values('date').annotate(total=Sum('amount'))}
+    spent_list, running, day = [], 0, first
+    while day <= last:
+        running += per_day.get(day, 0)
+        spent_list.append({"y": round(running, 2) if day <= date else "", "label": day.strftime("%b/%d")})
+        day += timedelta(days=1)
     return spent_list
-
 
 
 def this_month_spent_percentage_calc(user,date):
@@ -639,8 +626,13 @@ def category_spent_amounts(request):
     return JsonResponse(category_pent_bar(request.user, *selected_period(request)), safe=False)
 
 @login_required
-def category_spent_daily(request):    
-    return JsonResponse(category_spent_bar_daily(request.user, *selected_period(request)), safe=False)
+def category_spent_daily(request):
+    try:
+        ident = int(request.GET.get('id') or 0)
+    except ValueError:
+        ident = 0
+    return JsonResponse(category_spent_bar_daily(request.user, *selected_period(request),
+                                                 request.GET.get('kind'), ident), safe=False)
       
 @login_required
 def annual_target_view(request):
@@ -760,8 +752,11 @@ def balance_track_monthly(request):
     return JsonResponse(monthly_balance_trackCalc(request.user, *selected_period(request)), safe=False)
 
 def setup_steps(user):
-    """Getting-started checklist; empty once everything is done."""
+    """Getting-started checklist; empty once everything is done or the user closed it."""
     from django.urls import reverse
+    from userprofile.models import UserProfile
+    if UserProfile.objects.filter(user_id=user, hide_setup_checklist=True).exists():
+        return []
     steps = [
         ("Add a bank and an account", Accounts.objects.filter(user_id=user).exists(), reverse('add_account')),
         ("Upload a bank statement (CSV) or add a transaction", trans.objects.filter(user_id=user).exists(), reverse('trans_page')),
@@ -823,7 +818,7 @@ def this_month_status(request):
 
 @login_required
 def this_month_spent_trend(request):
-    return JsonResponse(spent_trend(request.user,date.today()), safe=False)
+    return JsonResponse(spent_trend(request.user, date.today()), safe=False)
 
 @login_required
 def this_month_spent_percentage(request):
@@ -863,13 +858,18 @@ def Saving_goal(request):
     account_current_balance = 0
     goal_name = ""
     
+    goal = None
     if request.method == 'POST':
         Goal_id = request.POST.get('Saving_goal')
         if not Goal_id:
             return redirect('Saving_goal')
-        request.session['selected_goal_id'] = Goal_id
-        
-        goal = SavingGoal.objects.get(user_id=user,id=Goal_id)
+        goal = get_object_or_404(SavingGoal, user_id=user, id=Goal_id)
+    else:
+        # Open the goal looked at last time, or the first one, instead of a blank page.
+        goal = (savings.filter(id=request.session.get('selected_goal_id') or 0).first()
+                or savings.order_by('due_date', 'id').first())
+    if goal is not None:
+        request.session['selected_goal_id'] = str(goal.id)
         goal_name = goal.Goal_name
         goal_target = goal.Goal
         goal_due_date = goal.due_date
@@ -887,11 +887,12 @@ def Saving_goal(request):
     context={
         "Goal_name": goal_name,
         "savings": savings,
+        "selected_goal": goal,
         "today_date":displayDate,
-        "target": f"{sympol}{goal_target:,.2f}",
-        "current_balance": f"{sympol}{account_current_balance:,.2f}",
+        "target": f"{goal_target:,.2f}{sympol}",
+        "current_balance": f"{account_current_balance:,.2f}{sympol}",
         "duedate":goal_due_date,
-        "remaining": f"{sympol}{Remaining:,.2f}",
+        "remaining": f"{Remaining:,.2f}{sympol}",
         "status" : status,
         "isfamily":isfamily
     }
@@ -941,3 +942,66 @@ def insights_view(request):
         "isfamily": familyMemebers.objects.filter(user_id=user).exists(),
     }
     return render(request, "expense/insights.html", context)
+
+
+NOT_SPENDING = ['credit card payment', 'refund or cashback', 'transfer', 'income']
+
+
+def _month_range(request):
+    """This month, or the month picked on the monthly report when ?period=selected."""
+    if request.GET.get('period') == 'selected':
+        year, month = selected_period(request)
+        first = date(year, month_list.index(month) + 1, 1)
+    else:
+        first = date.today().replace(day=1)
+    return first, first + relativedelta(months=1) - timedelta(days=1)
+
+
+def _month_spending(request):
+    user = request.user
+    first, last = _month_range(request)
+    return (trans.objects.filter(user_id=user, IO='expense', date__range=(first, last))
+            .exclude(category_id__categories_name__in=NOT_SPENDING))
+
+
+@login_required
+def spent_breakdown(request):
+    """This month's spending per group (main category) or per category, in dollars, biggest first."""
+    by = 'category' if request.GET.get('by') == 'category' else 'group'
+    field = 'category_id' if by == 'category' else 'main_category_id'
+    name = 'category_id__categories_name' if by == 'category' else 'main_category_id__category_name'
+    rows = (_month_spending(request).values(field, name).annotate(total=Sum('amount')).order_by('-total'))
+    data = [{"label": r[name] or "unassigned", "y": round(float(r['total']), 2), "id": r[field] or 0, "kind": by}
+            for r in rows if r['total']]
+    return JsonResponse(data, safe=False)
+
+
+@login_required
+def slice_transactions(request):
+    """Transactions behind one slice of the dashboard donut."""
+    kind = 'category' if request.GET.get('kind') == 'category' else 'group'
+    field = 'category_id' if kind == 'category' else 'main_category_id'
+    try:
+        ident = int(request.GET.get('id') or 0)
+    except ValueError:
+        return JsonResponse({'error': 'Bad id'}, status=400)
+    qs = _month_spending(request)
+    qs = qs.filter(**{f"{field}__isnull": True}) if ident == 0 else qs.filter(**{field: ident})
+    rows = [{"date": t.date, "description": t.description, "amount": t.amount,
+             "category": t.category_id.categories_name if t.category_id else "unassigned",
+             "needs_review": t.needs_review}
+            for t in qs.select_related('category_id').order_by('-date', '-id')]
+    first, _ = _month_range(request)
+    return JsonResponse({"rows": rows, "total": round(sum(float(r["amount"]) for r in rows), 2),
+                         "month": first.strftime("%B %Y")})
+
+
+@login_required
+def hide_setup_checklist(request):
+    if request.method != 'POST':
+        return JsonResponse({'error': 'Invalid method'}, status=405)
+    from userprofile.models import UserProfile
+    profile, _ = UserProfile.objects.get_or_create(user_id=request.user)
+    profile.hide_setup_checklist = True
+    profile.save(update_fields=['hide_setup_checklist'])
+    return JsonResponse({'status': 'hidden'})
