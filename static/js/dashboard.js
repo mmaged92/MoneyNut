@@ -211,7 +211,47 @@ async function initGrid() {
 
   fetchTransData().then((Data) => {
     gridApi.setGridOption('rowData', Data);
+    renderDashCards(Data);
   });
+}
+
+// Phones: the month's latest transactions as a short card list.
+function renderDashCards(data) {
+  const box = document.getElementById('mnDashCards');
+  if (!box) return;
+  box.replaceChildren();
+  if (!data.length) {
+    const p = document.createElement('div');
+    p.className = 'mn-empty';
+    p.innerHTML = '<h3>No transactions yet this month</h3><p>Upload a statement to see them here.</p>';
+    box.append(p);
+    return;
+  }
+  const IN = new Set(['income', 'transfer-in', 'refund or cashback']);
+  for (const d of data.slice(0, 8)) {
+    const card = document.createElement('a');
+    card.className = 'mn-txcard mb-2 text-decoration-none';
+    card.href = window.moneyNutUrl('/trans/view/?q=' + encodeURIComponent(d.Description));
+    const icon = document.createElement('span');
+    icon.className = 'mn-txicon';
+    icon.setAttribute('aria-hidden', 'true');
+    icon.textContent = (String(d.Description || '?').replace(/[^A-Za-z0-9]/g, '').charAt(0) || '?').toUpperCase();
+    const main = document.createElement('span');
+    main.className = 'mn-txmain';
+    const name = document.createElement('span');
+    name.className = 'mn-txname';
+    name.textContent = d.Description;
+    const sub = document.createElement('span');
+    sub.className = 'mn-txsub';
+    sub.textContent = String(d.Date).slice(0, 10) + ' · ' + d.Category;
+    main.append(name, sub);
+    const amt = document.createElement('span');
+    const isIn = IN.has(d['In/Out']);
+    amt.className = 'mn-txamt' + (isIn ? ' in' : '');
+    amt.textContent = (isIn ? '+' : '') + window.mnMoney(d.Amount);
+    card.append(icon, main, amt);
+    box.append(card);
+  }
 }
 initGrid();
 

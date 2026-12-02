@@ -8,14 +8,12 @@
 
 {% block content %}
 <span class="loader"></span>
-<div class='row card-container'>
-    <div class = 'col-12 card-tv-1'>
-            <p class="heading " >Annual Actual View </p>
-
-            <div class="container justify-content-md-center">
-                {% url 'annual_actual_view' as nav_url %}{% include "_period_nav.html" with show_month=False %}
-            </div>
-    </div>
+<div class="mn-page-head">
+  <div>
+    <p class="mn-sub">Yearly report</p>
+    <h1>{{ selected_year }} actual spending</h1>
+  </div>
+  {% url 'annual_actual_view' as nav_url %}{% include "_period_nav.html" with show_month=False %}
 </div>
 <div class='row card-container'>
     <div class = 'col-12 card-av-1'>

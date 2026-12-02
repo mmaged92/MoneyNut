@@ -1,44 +1,26 @@
-{%  extends "layout.html" %}
-
-{% block title %}transaction View{% endblock %}
-
-{% block extra_head %}
-{% endblock %}
+{% extends "layout.html" %}
+{% block title %}New password{% endblock %}
 
 {% block content %}
-<div class = 'card-reset-password-page'>
-    <div class='row'>
-        <div class = 'col-12'>
-            <h>Enter New Passowrd </h>      
-        </div>
-    <div class='row'>
-        <div class = 'col-12'>
-            <p> Please Enter your new password twice so we can verify you typed it correctly.</p>
-        </div>
-    </div>
-    <div class='row'>
-        <div class = 'col-12'>
-            <form method="post">
-
-                {% csrf_token%}
-                {{form}}
-                <div class = 'col-12' style="padding-top:10px; padding-bottom: 10px">
-                    <input type = 'submit' name="Update Password" class="btn btn-success  w-10">
-                </div>
-            </form>
-        </div>
-    </div>
+{% load widget_tweaks %}
+<div class="mn-auth">
+  <section class="card mn-auth-card">
+    <h1>Choose a new password</h1>
+    {% if validlink %}
+    <p class="mn-sub">Enter it twice so we know it's typed correctly.</p>
+    <form method="post">
+      {% csrf_token %}
+      {% for field in form %}
+        <label class="form-label" for="{{ field.id_for_label }}">{{ field.label }}</label>
+        {{ field|add_class:"form-control form-control-lg mb-2"|attr:"autocomplete:new-password" }}
+        {% for error in field.errors %}<div class="text-danger small mb-2">{{ error }}</div>{% endfor %}
+      {% endfor %}
+      <button type="submit" class="btn btn-primary btn-lg w-100 mt-3">Save new password</button>
+    </form>
+    {% else %}
+    <p class="mn-sub">This reset link has expired or was already used. Ask for a new one.</p>
+    <a class="btn btn-primary btn-lg w-100" href="{% url 'reset_password' %}">Send a new link</a>
+    {% endif %}
+  </section>
 </div>
-
-    
-
-
-
-
-{% endblock %}
-
-{% block extra_scripts %}
-
-{% load static %}  
-
 {% endblock %}

@@ -85,3 +85,48 @@ class DashboardTests(TestCase):
         self.assertEqual(r.context["selected_goal"], g1)
         self.client.post("/expense/saving_goal/", {"Saving_goal": g2.id})
         self.assertEqual(self.client.get("/expense/saving_goal/").context["selected_goal"], g2)
+
+
+@override_settings(STORAGES=TEST_STORAGES, ALLOW_PUBLIC_REGISTRATION=True)
+class NewLookTests(TestCase):
+    """Phase 1 update 2: search, install support, menu, empty states."""
+
+    def setUp(self):
+        self.user = register(self.client, "ana")
+        bank = Bank.objects.create(Bank="TD", user_id=self.user)
+        self.account = Accounts.objects.create(user_id=self.user, Bank=bank, account_type="Chequing", account_name="Main")
+        c = categories_table.objects.get(user_id=self.user, categories_name="groceries")
+        trans.objects.create(user_id=self.user, description="SUPERSTORE 123", date=date.today(), amount=42,
+                             category_id=c, main_category_id=c.main_category_id, IO="expense", Accounts_id=self.account)
+
+    def test_search_finds_own_transactions_only(self):
+        rows = self.client.get("/trans/search/?q=superstore").json()
+        self.assertEqual([r["description"] for r in rows], ["SUPERSTORE 123"])
+        self.assertEqual(self.client.get("/trans/search/?q=s").json(), [])  # too short
+        other = self.client_class()
+        register(other, "bo")
+        self.assertEqual(other.get("/trans/search/?q=superstore").json(), [])
+
+    def test_search_needs_login(self):
+        self.client.logout()
+        self.assertEqual(self.client.get("/trans/search/?q=superstore").status_code, 302)
+
+    def test_install_files(self):
+        manifest = self.client.get("/manifest.webmanifest")
+        self.assertEqual(manifest["Content-Type"], "application/manifest+json")
+        self.assertEqual(manifest.json()["display"], "standalone")
+        worker = self.client.get("/sw.js")
+        self.assertEqual(worker["Content-Type"], "application/javascript")
+        self.assertIn("caches", worker.content.decode())
+
+    def test_layout_has_new_menu(self):
+        page = self.client.get("/expense/dashboard/")
+        self.assertContains(page, 'class="mn-topbar"')
+        self.assertContains(page, 'class="mn-tabbar"')
+        self.assertContains(page, ">AT<")  # initials in the account button
+        self.assertContains(page, 'data-empty-template="mnLastMonth"')
+
+    def test_signed_out_pages_render(self):
+        self.client.logout()
+        for path in ("/", "/register/", "/about/", "/reset_password/"):
+            self.assertEqual(self.client.get(path).status_code, 200, path)

@@ -1,96 +1,130 @@
-{%  extends "layout.html" %}
+{% extends "layout.html" %}
 
 {% block title %}Transactions{% endblock %}
 
 {% block extra_head %}
 <style>
-  .mn-toolbar { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; margin-bottom: .75rem; }
+  .mn-search { min-width: 220px; flex: 1 1 240px; }
   .mn-toolbar .form-control, .mn-toolbar .form-select { width: auto; }
-  .mn-search { min-width: 240px; flex: 1 1 240px; }
-  .mn-selection { display: none; gap: .5rem; align-items: center; background: #f1f5ff; border-radius: .5rem; padding: .4rem .6rem; margin-bottom: .6rem; flex-wrap: wrap; }
+  .mn-selection { display: none; gap: .5rem; align-items: center; background: var(--mn-accent-soft); border-radius: 12px; padding: .5rem .75rem; margin-bottom: .75rem; flex-wrap: wrap; }
   .mn-selection.show { display: flex; }
-  .mn-flag { color: #d97706; cursor: pointer; font-size: 1.15rem; line-height: 1; text-decoration: none; }
-  .mn-flag:hover { color: #15803d; }
-  .mn-warn { color: #b91c1c; cursor: pointer; font-size: 1.1rem; line-height: 1; text-decoration: none; }
+  .mn-flag { color: var(--mn-info-text); cursor: pointer; font-size: 1.15rem; line-height: 1; text-decoration: none; }
+  .mn-flag:hover { color: var(--mn-success); }
+  .mn-warn { color: var(--mn-warn-text); cursor: pointer; font-size: 1.1rem; line-height: 1; text-decoration: none; }
   .mn-new { font-size: .7rem; cursor: pointer; }
-  .mn-in { color: #15803d; font-weight: 600; }
-  .mn-out { color: #b91c1c; }
-  .mn-neutral { color: #475569; }
-  .mn-src { font-size: .75rem; color: #64748b; }
-  #mnToast { position: fixed; right: 1rem; bottom: 1rem; z-index: 1080; max-width: 380px; display: none; }
+  .mn-in { color: var(--mn-success); font-weight: 600; }
+  .mn-out { color: var(--mn-text); }
+  .mn-neutral { color: var(--mn-muted); }
+  .mn-src { font-size: .8rem; color: var(--mn-muted); }
+  #mnToast { position: fixed; right: 1rem; bottom: calc(var(--mn-tabbar-h) + 1rem); z-index: 1080; max-width: 380px; display: none; }
 </style>
 {% endblock %}
 
 {% block content %}
-<div class='row card-container'>
-  <div class='col-12'>
-    <div class='card-trans'>
-      <div class="d-flex align-items-center justify-content-between flex-wrap mb-2">
-        <h1 class="heading mb-0">Transactions</h1>
-        <div class="d-flex gap-2">
-          <button class="btn btn-outline-primary btn-sm" id="mnAutocat" title="Let MoneyNut guess categories for unassigned spending, based on how you categorised past transactions">
-            <i class="fa-solid fa-wand-magic-sparkles"></i> Auto-categorise unassigned
-          </button>
-          <button class="btn btn-outline-danger btn-sm" id="mnScan" title="Look for unusual charges in the last 30 days"><span aria-hidden="true">⚠</span> Check for unusual charges</button>
-          <button class="btn btn-outline-secondary btn-sm" id="mnExport"><i class="fa-solid fa-file-export"></i> Export</button>
-        </div>
-      </div>
-
-      <div class="alert alert-warning d-none align-items-center justify-content-between py-2" id="mnReviewBanner" role="status">
-        <span><i class="fa-solid fa-flag"></i> <strong id="mnReviewCount">0 transactions were</strong> categorised automatically. Please check they're right.</span>
-        <button class="btn btn-sm btn-warning" id="mnShowReview">Review them</button>
-      </div>
-
-      <div class="alert alert-danger d-none align-items-center justify-content-between py-2" id="mnAlertBanner" role="status">
-        <span><span aria-hidden="true">⚠</span> <strong id="mnAlertCount">0 unusual charges</strong> to check.</span>
-        <button class="btn btn-sm btn-danger" id="mnShowAlerts">Show them</button>
-      </div>
-
-      <div class="mn-toolbar">
-        <input type="search" class="form-control form-control-sm mn-search" id="mnSearch" placeholder="Search description, category, notes…" aria-label="Search transactions">
-        <label class="small text-muted" for="mnFrom">From</label>
-        <input type="date" class="form-control form-control-sm" id="mnFrom">
-        <label class="small text-muted" for="mnTo">To</label>
-        <input type="date" class="form-control form-control-sm" id="mnTo">
-        <select class="form-select form-select-sm" id="mnAccount" aria-label="Account"><option value="">All accounts</option></select>
-        <div class="form-check form-switch ms-1">
-          <input class="form-check-input" type="checkbox" id="mnReviewOnly">
-          <label class="form-check-label small" for="mnReviewOnly">Needs review only</label>
-        </div>
-        <div class="form-check form-switch ms-1">
-          <input class="form-check-input" type="checkbox" id="mnAlertOnly">
-          <label class="form-check-label small" for="mnAlertOnly">Unusual only</label>
-        </div>
-        <button class="btn btn-link btn-sm" id="mnClear">Clear filters</button>
-      </div>
-
-      <div class="mn-selection" id="mnSelection">
-        <strong><span id="mnSelCount">0</span> selected</strong>
-        <button class="btn btn-success btn-sm" id="mnApprove"><i class="fa-solid fa-check"></i> Category is right</button>
-        <button class="btn btn-outline-success btn-sm" id="mnClearAlert">Charge looks fine</button>
-        <select class="form-select form-select-sm" id="mnBulkCat" style="width:auto"><option value="">Set category…</option></select>
-        <button class="btn btn-primary btn-sm" id="mnBulkApply">Apply</button>
-        <button class="btn btn-outline-secondary btn-sm" id="mnSplitOpen" style="display:none"><i class="fa-solid fa-code-branch"></i> Split…</button>
-        <button class="btn btn-outline-danger btn-sm ms-auto" id="mnDelete"><i class="fa-solid fa-trash"></i> Delete</button>
-      </div>
-
-      <div class="card p-2 mb-2" id="mnSplit" style="display:none" aria-label="Split transaction">
-        <div class="d-flex justify-content-between align-items-center mb-1">
-          <strong>Split <span id="mnSplitDesc"></span></strong>
-          <span class="small">Left to assign: <strong id="mnSplitLeft"></strong></span>
-        </div>
-        <div id="mnSplitRows"></div>
-        <div class="d-flex gap-2 mt-1">
-          <button class="btn btn-link btn-sm" id="mnSplitAdd">+ Add part</button>
-          <button class="btn btn-primary btn-sm ms-auto" id="mnSplitSave">Save split</button>
-          <button class="btn btn-outline-secondary btn-sm" id="mnSplitCancel">Cancel</button>
-        </div>
-      </div>
-
-      <div id="myGridtransview" style="height: 75vh"></div>
-      <p class="mn-src mt-2"><span class="mn-flag">⚑</span> = categorised automatically, click the flag to confirm it's right. <span class="mn-warn">⚠</span> = unusual charge, <span class="badge bg-info text-dark">New</span> = first time at this merchant; click either to mark it as fine. Changing a category teaches MoneyNut for next time.</p>
+<div class="mn-has-cards">
+  <div class="mn-page-head">
+    <div>
+      <p class="mn-sub">Search, check and correct</p>
+      <h1>Transactions</h1>
+    </div>
+    <div class="d-flex flex-wrap gap-2">
+      <button class="btn btn-outline-secondary btn-sm" id="mnAutocat" title="Let MoneyNut guess categories for unassigned spending, based on how you categorised past transactions">
+        <i class="fa-solid fa-wand-magic-sparkles" aria-hidden="true"></i> <span class="d-none d-md-inline">Auto-categorise</span><span class="d-md-none">Categorise</span>
+      </button>
+      <button class="btn btn-outline-secondary btn-sm" id="mnScan" title="Look for unusual charges in the last 30 days"><span aria-hidden="true">⚠</span> <span class="d-none d-md-inline">Check for unusual</span><span class="d-md-none">Scan</span></button>
+      <button class="btn btn-outline-secondary btn-sm" id="mnExport" aria-label="Export to CSV"><i class="fa-solid fa-file-export" aria-hidden="true"></i> <span class="d-none d-md-inline">Export</span></button>
     </div>
   </div>
+
+  <section class="card card-trans">
+    <div class="alert alert-info d-none align-items-center justify-content-between py-2" id="mnReviewBanner" role="status">
+      <span><span aria-hidden="true">⚑</span> <strong id="mnReviewCount">0 transactions were</strong> categorised automatically. Please check they're right.</span>
+      <button class="btn btn-sm btn-outline-primary" id="mnShowReview">Review them</button>
+    </div>
+
+    <div class="alert alert-warning d-none align-items-center justify-content-between py-2" id="mnAlertBanner" role="status">
+      <span><span aria-hidden="true">⚠</span> <strong id="mnAlertCount">0 unusual charges</strong> to check.</span>
+      <button class="btn btn-sm btn-warning" id="mnShowAlerts">Show them</button>
+    </div>
+
+    <div class="mn-toolbar">
+      <input type="search" class="form-control form-control-sm mn-search" id="mnSearch" placeholder="Search merchant, category, notes…" aria-label="Search transactions">
+      <label class="small text-muted mb-0 mn-desk" for="mnFrom">From</label>
+      <input type="date" class="form-control form-control-sm mn-desk" id="mnFrom">
+      <label class="small text-muted mb-0 mn-desk" for="mnTo">To</label>
+      <input type="date" class="form-control form-control-sm mn-desk" id="mnTo">
+      <select class="form-select form-select-sm mn-desk" id="mnAccount" aria-label="Account"><option value="">All accounts</option></select>
+      <div class="form-check form-switch ms-1 mn-desk">
+        <input class="form-check-input" type="checkbox" id="mnReviewOnly">
+        <label class="form-check-label small" for="mnReviewOnly">Needs review only</label>
+      </div>
+      <div class="form-check form-switch ms-1 mn-desk">
+        <input class="form-check-input" type="checkbox" id="mnAlertOnly">
+        <label class="form-check-label small" for="mnAlertOnly">Unusual only</label>
+      </div>
+      <button class="btn btn-link btn-sm mn-desk" id="mnClear">Clear filters</button>
+    </div>
+
+    <div class="mn-filter-chips" role="group" aria-label="Show">
+      <button type="button" data-mn-filter="all" aria-pressed="true">All</button>
+      <button type="button" data-mn-filter="review" aria-pressed="false">⚑ To review</button>
+      <button type="button" data-mn-filter="unusual" aria-pressed="false">⚠ Unusual</button>
+    </div>
+
+    <div class="mn-selection" id="mnSelection">
+      <strong><span id="mnSelCount">0</span> selected</strong>
+      <button class="btn btn-success btn-sm" id="mnApprove"><i class="fa-solid fa-check" aria-hidden="true"></i> Category is right</button>
+      <button class="btn btn-outline-success btn-sm" id="mnClearAlert">Charge looks fine</button>
+      <select class="form-select form-select-sm" id="mnBulkCat" style="width:auto" aria-label="New category"><option value="">Set category…</option></select>
+      <button class="btn btn-primary btn-sm" id="mnBulkApply">Apply</button>
+      <button class="btn btn-outline-secondary btn-sm" id="mnSplitOpen" style="display:none"><i class="fa-solid fa-code-branch" aria-hidden="true"></i> Split…</button>
+      <button class="btn btn-outline-danger btn-sm ms-auto" id="mnDelete"><i class="fa-solid fa-trash" aria-hidden="true"></i> Delete</button>
+    </div>
+
+    <div class="card p-3 mb-2" id="mnSplit" style="display:none" aria-label="Split transaction">
+      <div class="d-flex justify-content-between align-items-center mb-2">
+        <strong>Split <span id="mnSplitDesc"></span></strong>
+        <span class="small">Left to assign: <strong id="mnSplitLeft"></strong></span>
+      </div>
+      <div id="mnSplitRows"></div>
+      <div class="d-flex gap-2 mt-2">
+        <button class="btn btn-link btn-sm" id="mnSplitAdd">+ Add part</button>
+        <button class="btn btn-primary btn-sm ms-auto" id="mnSplitSave">Save split</button>
+        <button class="btn btn-outline-secondary btn-sm" id="mnSplitCancel">Cancel</button>
+      </div>
+    </div>
+
+    <div class="mn-txgrid">
+      <div id="myGridtransview" style="height: 72vh"></div>
+      <p class="mn-src mt-2 mb-0"><span class="mn-flag">⚑</span> = categorised automatically, click the flag to confirm it's right. <span class="mn-warn">⚠</span> = unusual charge, <span class="badge bg-info">New</span> = first time at this merchant; click either to mark it as fine. Changing a category teaches MoneyNut for next time.</p>
+    </div>
+    <div class="mn-txcards" id="mnCards" aria-live="polite"></div>
+  </section>
+</div>
+
+<div class="modal fade" id="mnTxSheet" tabindex="-1" aria-labelledby="mnTxSheetTitle" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered modal-fullscreen-sm-down"><div class="modal-content">
+    <div class="modal-header">
+      <div>
+        <h2 class="modal-title h5" id="mnTxSheetTitle"></h2>
+        <p class="mb-0 small text-muted" id="mnTxSheetSub"></p>
+      </div>
+      <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+    </div>
+    <div class="modal-body">
+      <p class="small mb-3" id="mnTxSheetNote"></p>
+      <label class="form-label" for="mnTxCat">Category</label>
+      <select class="form-select mb-3" id="mnTxCat"></select>
+      <label class="form-label" for="mnTxNotes">Notes</label>
+      <input class="form-control mb-3" id="mnTxNotes" placeholder="Add a note">
+      <div class="d-grid gap-2">
+        <button type="button" class="btn btn-outline-success" id="mnTxApprove"><i class="fa-solid fa-check" aria-hidden="true"></i> Category is right</button>
+        <button type="button" class="btn btn-outline-success" id="mnTxFine">Charge looks fine</button>
+        <button type="button" class="btn btn-primary" id="mnTxSave">Save</button>
+        <button type="button" class="btn btn-outline-danger" id="mnTxDelete"><i class="fa-solid fa-trash" aria-hidden="true"></i> Delete</button>
+      </div>
+    </div>
+  </div></div>
 </div>
 
 <div class="toast show" id="mnToast" role="dialog" aria-live="polite">
@@ -100,7 +134,7 @@
   </div>
   <div class="toast-body">
     <p class="mb-2 small">Always put transactions containing
-      <input class="form-control form-control-sm d-inline-block" style="width: 150px" id="mnKeyword"> in
+      <input class="form-control form-control-sm d-inline-block" style="width: 150px" id="mnKeyword" aria-label="Keyword"> in
       <strong id="mnKwCat"></strong>?</p>
     <div class="form-check mb-2" id="mnSimilarWrap">
       <input class="form-check-input" type="checkbox" id="mnApplySimilar" checked>

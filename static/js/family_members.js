@@ -17,7 +17,7 @@ async function fetchData() {
 
 async function delete_member(id, invite_id) {
   // console.log(input)
-  const isConfirmed = confirm('are you sure?');
+  const isConfirmed = await window.mnUndo('Deleting…');
   if (!isConfirmed) return;
 
   const response = await fetch(

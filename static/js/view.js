@@ -136,11 +136,20 @@ async function bulkCategory(ids, category) {
 }
 
 async function deleteRows(ids) {
-  if (!ids.length || !confirm(`Delete ${ids.length} transaction${ids.length === 1 ? '' : 's'}? This can't be undone.`)) return;
-  await api('/trans/delete/', 'DELETE', { transaction_id: ids });
+  if (!ids.length) return;
+  // Hide them straight away; really delete only if Undo isn't pressed.
+  const before = rows;
   rows = rows.filter((r) => !ids.includes(r.transaction_id));
   gridApi.setGridOption('rowData', rows);
   refreshReviewBanner();
+  const keep = await window.mnUndo(`Deleted ${ids.length} transaction${ids.length === 1 ? '' : 's'}`);
+  if (!keep) {
+    rows = before;
+    gridApi.setGridOption('rowData', rows);
+    refreshReviewBanner();
+    return;
+  }
+  await api('/trans/delete/', 'DELETE', { transaction_id: ids });
 }
 
 // ---------- "remember this" prompt after a manual category change
@@ -192,6 +201,7 @@ function refreshReviewBanner() {
   document.getElementById('mnAlertCount').textContent = warn === 1 ? '1 unusual charge' : `${warn} unusual charges`;
   ab.classList.toggle('d-none', warn === 0);
   ab.classList.toggle('d-flex', warn > 0);
+  renderCards();
 }
 
 // ---------- grid
@@ -269,6 +279,8 @@ async function init() {
   };
 
   gridApi = agGrid.createGrid(document.querySelector('#myGridtransview'), gridOptions);
+  gridApi.addEventListener('modelUpdated', renderCards);
+  fillSheetCategories();
   gridApi.setGridOption('loading', true);
   await reload();
   gridApi.setGridOption('loading', false);
@@ -283,6 +295,12 @@ async function init() {
     filters.reviewOnly = true;
     gridApi.onFilterChanged();
   }
+  const q = new URLSearchParams(location.search).get('q');
+  if (q) {
+    document.getElementById('mnSearch').value = q;
+    gridApi.setGridOption('quickFilterText', q);
+  }
+  syncChips();
 }
 
 // ---------- toolbar wiring
@@ -392,6 +410,203 @@ document.getElementById('mnSplitSave').addEventListener('click', async () => {
   document.getElementById('mnSplit').style.display = 'none';
   await reload();
   alertBanner(`Split into ${body.ids.length} transactions.`, 'success');
+});
+
+// ---------- phone: transactions as cards (swipe right on ⚑ to confirm)
+const phone = window.matchMedia('(max-width: 767.98px)');
+let cardLimit = 60;
+let sheetRow = null;
+
+function cardFor(d) {
+  const wrap = document.createElement('div');
+  wrap.className = 'mn-txcard-wrap';
+  const card = document.createElement('button');
+  card.type = 'button';
+  card.className = 'mn-txcard' + (d.alert === 'warn' ? ' mn-warn' : '');
+  const icon = document.createElement('span');
+  icon.className = 'mn-txicon';
+  icon.setAttribute('aria-hidden', 'true');
+  icon.textContent = (String(d.Description || '?').replace(/[^A-Za-z0-9]/g, '').charAt(0) || '?').toUpperCase();
+  const main = document.createElement('span');
+  main.className = 'mn-txmain';
+  const name = document.createElement('span');
+  name.className = 'mn-txname';
+  name.textContent = d.Description;
+  const sub = document.createElement('span');
+  sub.className = 'mn-txsub';
+  sub.append(document.createTextNode(`${d.Category}${d['Account Name'] ? ' · ' + d['Account Name'] : ''}`));
+  if (d.needs_review) {
+    const tag = document.createElement('span');
+    tag.className = 'mn-tag-review';
+    tag.textContent = ` · ⚑ ${d.confidence != null ? Math.round(d.confidence * 100) + '% sure' : 'check'}`;
+    sub.append(tag);
+  }
+  if (d.alert) {
+    const tag = document.createElement('span');
+    tag.className = 'mn-tag-warn';
+    tag.textContent = d.alert === 'warn' ? ` · ⚠ ${d.alert_reason || 'unusual'}` : ' · New merchant';
+    sub.append(tag);
+  }
+  main.append(name, sub);
+  const amt = document.createElement('span');
+  amt.className = 'mn-txamt' + (MONEY_IN.has(d.IO) ? ' in' : '');
+  const value = Number(d.Amount) || 0;
+  amt.textContent = (MONEY_IN.has(d.IO) ? '+' : MONEY_OUT.has(d.IO) ? '−' : '') + money.format(value);
+  card.append(icon, main, amt);
+  card.setAttribute('aria-label', `${d.Description}, ${amt.textContent}, ${d.Category}. Open to edit`);
+  card.addEventListener('click', () => { if (!card.dataset.swiped) openSheet(d); });
+
+  if (d.needs_review) {
+    const hint = document.createElement('span');
+    hint.className = 'mn-swipe-hint';
+    hint.setAttribute('aria-hidden', 'true');
+    hint.textContent = '✓ Correct';
+    wrap.append(hint);
+    let x0 = null; let y0 = 0; let dx = 0;
+    card.addEventListener('pointerdown', (e) => { x0 = e.clientX; y0 = e.clientY; dx = 0; card.style.transition = 'none'; });
+    card.addEventListener('pointermove', (e) => {
+      if (x0 === null) return;
+      dx = e.clientX - x0;
+      if (Math.abs(e.clientY - y0) > Math.abs(dx)) { x0 = null; card.style.transform = ''; return; }
+      if (dx > 0) { wrap.classList.add('mn-swiping'); card.style.transform = `translateX(${Math.min(dx, 140)}px)`; }
+    });
+    const end = () => {
+      if (x0 === null) return;
+      card.style.transition = '';
+      x0 = null;
+      if (dx > 90) {
+        card.dataset.swiped = '1';
+        card.style.transform = 'translateX(100%)';
+        setTimeout(() => approve([d.transaction_id]), 180);
+      } else {
+        card.style.transform = '';
+        setTimeout(() => wrap.classList.remove('mn-swiping'), 200);
+        if (dx > 8) { card.dataset.swiped = '1'; setTimeout(() => { delete card.dataset.swiped; }, 50); }
+      }
+    };
+    card.addEventListener('pointerup', end);
+    card.addEventListener('pointercancel', end);
+  }
+  wrap.append(card);
+  return wrap;
+}
+
+function renderCards() {
+  const box = document.getElementById('mnCards');
+  if (!box || !gridApi || !phone.matches) return;
+  const list = [];
+  gridApi.forEachNodeAfterFilterAndSort((n) => { if (n.data) list.push(n.data); });
+  box.replaceChildren();
+  if (!list.length) {
+    const empty = document.createElement('div');
+    empty.className = 'mn-empty';
+    empty.innerHTML = '<div class="mn-empty-icon" aria-hidden="true"><i class="fa-solid fa-receipt"></i></div><h3>No transactions to show</h3><p></p>';
+    empty.querySelector('p').textContent = rows.length ? 'Nothing matches these filters.' : 'Upload a bank statement (CSV) to get started.';
+    if (!rows.length) {
+      const a = document.createElement('a');
+      a.className = 'btn btn-primary';
+      a.href = url('/trans/');
+      a.textContent = 'Upload a CSV';
+      empty.append(a);
+    }
+    box.append(empty);
+    return;
+  }
+  let day = '';
+  for (const d of list.slice(0, cardLimit)) {
+    const ds = String(d.Date).slice(0, 10);
+    if (ds !== day) {
+      day = ds;
+      const h = document.createElement('p');
+      h.className = 'mn-txday';
+      const dt = new Date(ds + 'T12:00:00');
+      h.textContent = Number.isNaN(dt.getTime()) ? ds : dt.toLocaleDateString('en-CA', { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' });
+      box.append(h);
+    }
+    box.append(cardFor(d));
+  }
+  if (list.length > cardLimit) {
+    const more = document.createElement('button');
+    more.type = 'button';
+    more.className = 'btn btn-outline-secondary mn-txmore';
+    more.textContent = `Show more (${list.length - cardLimit} left)`;
+    more.addEventListener('click', () => { cardLimit += 60; renderCards(); });
+    box.append(more);
+  }
+}
+(phone.addEventListener ? phone.addEventListener.bind(phone, 'change') : phone.addListener.bind(phone))(renderCards);
+
+// Filter chips (phone): All / To review / Unusual
+function syncChips() {
+  const state = filters.reviewOnly ? 'review' : filters.alertOnly ? 'unusual' : 'all';
+  document.querySelectorAll('[data-mn-filter]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.mnFilter === state)));
+}
+document.querySelectorAll('[data-mn-filter]').forEach((b) => b.addEventListener('click', () => {
+  filters.reviewOnly = b.dataset.mnFilter === 'review';
+  filters.alertOnly = b.dataset.mnFilter === 'unusual';
+  document.getElementById('mnReviewOnly').checked = filters.reviewOnly;
+  document.getElementById('mnAlertOnly').checked = filters.alertOnly;
+  cardLimit = 60;
+  gridApi.onFilterChanged();
+  syncChips();
+}));
+for (const id of ['mnReviewOnly', 'mnAlertOnly', 'mnClear', 'mnShowReview', 'mnShowAlerts']) {
+  document.getElementById(id).addEventListener(id.startsWith('mnShow') || id === 'mnClear' ? 'click' : 'change', () => setTimeout(syncChips));
+}
+
+// Edit sheet for one transaction (phone)
+function fillSheetCategories() {
+  const sel = document.getElementById('mnTxCat');
+  sel.replaceChildren();
+  for (const c of CATEGORIES) sel.add(new Option(c, c));
+}
+function sheet() { return bootstrap.Modal.getOrCreateInstance(document.getElementById('mnTxSheet')); }
+function openSheet(d) {
+  sheetRow = d;
+  document.getElementById('mnTxSheetTitle').textContent = d.Description;
+  const sign = MONEY_IN.has(d.IO) ? '+' : MONEY_OUT.has(d.IO) ? '−' : '';
+  document.getElementById('mnTxSheetSub').textContent = `${String(d.Date).slice(0, 10)} · ${sign}${money.format(Number(d.Amount) || 0)}${d['Account Name'] ? ' · ' + d['Account Name'] : ''}`;
+  const note = [];
+  if (d.needs_review) note.push(`⚑ Categorised automatically${d.reason ? ': ' + d.reason : ''}.`);
+  if (d.alert) note.push(`⚠ ${d.alert_reason || 'Unusual charge'}.`);
+  const noteEl = document.getElementById('mnTxSheetNote');
+  noteEl.textContent = note.join(' ');
+  noteEl.style.display = note.length ? '' : 'none';
+  document.getElementById('mnTxCat').value = d.Category;
+  document.getElementById('mnTxNotes').value = d.notes || '';
+  document.getElementById('mnTxApprove').style.display = d.needs_review ? '' : 'none';
+  document.getElementById('mnTxFine').style.display = d.alert ? '' : 'none';
+  sheet().show();
+}
+document.getElementById('mnTxApprove').addEventListener('click', async () => { sheet().hide(); await approve([sheetRow.transaction_id]); });
+document.getElementById('mnTxFine').addEventListener('click', async () => { sheet().hide(); await clearAlerts([sheetRow.transaction_id]); });
+document.getElementById('mnTxDelete').addEventListener('click', () => { sheet().hide(); deleteRows([sheetRow.transaction_id]); });
+document.getElementById('mnTxSave').addEventListener('click', async () => {
+  const d = sheetRow;
+  const newCat = document.getElementById('mnTxCat').value;
+  const newNotes = document.getElementById('mnTxNotes').value;
+  sheet().hide();
+  try {
+    if (newCat !== d.Category) {
+      const result = await api('/trans/category_update/', 'PUT', {
+        new_value: newCat, transaction_id: d.transaction_id, category_id: d.category_id, Account_id: d.Account_id,
+      });
+      d.Category = newCat;
+      d.Category_Main = result.main_cat;
+      d.needs_review = false;
+      d.source = 'manual';
+      if (result.suggestion) showRememberToast(result.suggestion);
+    }
+    if (newNotes !== (d.notes || '')) {
+      await api('/trans/notes_update/', 'PUT', { new_value: newNotes, transaction_id: d.transaction_id });
+      d.notes = newNotes;
+    }
+    gridApi.refreshCells({ force: true });
+    refreshReviewBanner();
+    if (window.mnToast) window.mnToast('Saved');
+  } catch (e) {
+    alertBanner('Could not save that change. Please try again.');
+  }
 });
 
 init();

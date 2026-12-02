@@ -5,6 +5,7 @@ urlpatterns = [
     path('',views.trans_add,name="trans_page"),
     path('view/',views.trans_view,name="trans_view"),
     path('all/',views.trans_all,name="trans_all"),
+    path('search/',views.trans_search,name="trans_search"),
     path('account_get/',views.Account_get,name="trans_account"),
     path('io_get/',views.IO_get,name="trans_io"),
     path('refresh_categorization/',views.refresh_categorization,name="refresh_categorization"),

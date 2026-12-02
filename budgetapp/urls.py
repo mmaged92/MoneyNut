@@ -33,6 +33,8 @@ urlpatterns = [
     path('', views.loginpage, name="loginpage"),
     path('register/', views.register, name="register"),
     path('logout/',views.logout_view, name="logout"),
+    path('manifest.webmanifest', views.pwa_manifest, name="pwa_manifest"),
+    path('sw.js', views.service_worker, name="service_worker"),
     path('trans/',include('trans.urls')),
     path('target/', include('target.urls')),
     path('expense/', include('expense.urls')),

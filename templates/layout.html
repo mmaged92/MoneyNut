@@ -1,303 +1,193 @@
 <!DOCTYPE html>
 {% load static %}
-
 <html lang="en">
-    <head>
-        
-        <meta charset="UTF-8">
-        <meta name="viewport" content="width=device-width, initial-scale=1.0">
-        <title>{% block title %}MoneyNut{% endblock %} </title>
-        <link rel="stylesheet" href="{% static 'css/style.css' %}">
-        <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+  <head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <title>{% block title %}MoneyNut{% endblock %} · MoneyNut</title>
+    <script>
+      // Theme before first paint: saved choice, else the device setting.
+      (function () {
+        var t = 'auto';
+        try { t = localStorage.getItem('mn-theme') || 'auto'; } catch (e) {}
+        var dark = t === 'dark' || (t === 'auto' && window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches);
+        document.documentElement.setAttribute('data-theme', dark ? 'dark' : 'light');
+        document.documentElement.setAttribute('data-bs-theme', dark ? 'dark' : 'light');
+      })();
+      const ingressMatch = window.location.pathname.match(/^\/api\/hassio_ingress\/[^/]+/);
+      window.moneyNutIngressPath = ingressMatch ? ingressMatch[0] : "";
+      window.moneyNutUrl = function (path) { return window.moneyNutIngressPath + path; };
+    </script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link rel="stylesheet" href="{% static 'css/style.css' %}">
+    <link rel="stylesheet" href="{% static 'css/mn.css' %}">
+    <link rel="icon" href="{% static 'favicon.ico' %}">
+    <link rel="manifest" href="{% url 'pwa_manifest' %}">
+    <link rel="apple-touch-icon" href="{% static 'icons/icon-192.png' %}">
+    <meta name="theme-color" content="#0B6B53">
 
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+    <script src="https://kit.fontawesome.com/051f2923ab.js" crossorigin="anonymous"></script>
+    <script src="https://cdn.jsdelivr.net/npm/ag-grid-community@36.3.0/dist/ag-grid-community.min.js"></script>
+    <script src="{% static 'js/money.js' %}"></script>
+    {% block extra_head %}{% endblock %}
+  </head>
+  <body class="{% block body_class %}{% endblock %}">
+    <a class="mn-sr" href="#mnMain">Skip to content</a>
 
-        <script>
-          const ingressMatch = window.location.pathname.match(
-            /^\/api\/hassio_ingress\/[^/]+/
-        );
+    <header class="mn-topbar">
+      <div class="mn-topbar-inner">
+        <a class="mn-brand" href="{% if user.is_authenticated %}{% url 'dashboard_view' %}{% else %}/{% endif %}">
+          <img src="/media/logo-nb.png" alt="" width="36" height="36">
+          <span>MoneyNut</span>
+        </a>
 
-          window.moneyNutIngressPath = ingressMatch
-            ? ingressMatch[0]
-            : "";
-
-          window.moneyNutUrl = function (path) {
-              return window.moneyNutIngressPath + path;
-          };
-        </script>
-
-        <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
-        <script src="https://kit.fontawesome.com/051f2923ab.js" crossorigin="anonymous"></script>
-        <script src="https://cdn.jsdelivr.net/npm/ag-grid-community@36.3.0/dist/ag-grid-community.min.js"></script>        
-        <script src="{% static 'js/money.js' %}"></script>
-        <link rel="icon" href="{% static 'favicon.ico' %}">
-        
-        {% block extra_head %}
-        
-        {% endblock %}
-
-    </head>
-  <body>
-    {% if user.is_authenticated %}
-      <div class="offcanvas offcanvas-start" tabindex="-1" id="offcanvasExample" aria-labelledby="offcanvasExampleLabel">
-        <div class="offcanvas-header">
-          <h5 class="offcanvas-title" id="offcanvasExampleLabel">MoneyNut</h5>
-          <button type="button" class="btn-close" data-bs-dismiss="offcanvas" aria-label="Close"></button>
-        </div>
-        <div class="offcanvas-body">
-              <ul class="nav nav-pills flex-column mb-sm-auto mb-0 align-items-start" id="menu">
-                  <li class="nav-item">
-                    <a class="nav-link text-truncate" href={% url 'dashboard_view' %} aria-current="true"><span class="ms-0 d-sm-inline "><i class="fa-solid fa-gauge"></i> Dashboard</span></a>
-                  </li>
-                  <li class="nav-item">
-                    <a class="nav-link text-truncate" href="{% url 'insights_view' %}"><span class="ms-0 d-sm-inline"><i class="fa-solid fa-lightbulb"></i> Insights &amp; bills</span></a>
-                  </li>
-                  <li class="nav-item">
-                        <a class="nav-link text-truncate"  href="#submenu1" data-bs-toggle="collapse" aria-current="true">
-                            <i class="fa-solid fa-book"></i> <span class="ms-1 d-sm-inline">Reports</span><i class="fa fa-caret-down"></i></a>
-                        <ul class="collapse  nav flex-column ms-1" id="submenu1">
-                            <li class="nav-item">
-                                <a class="nav-link text-truncate" href="{%url 'monthly_view'%}" aria-current="true"> <span class=" d-sm-inline ms-3"><i class="fa-solid fa-money-bill-trend-up"></i> Monthly View</span></a>
-                                <a class="nav-link text-truncate" href="{%url 'annual_actual_view'%}" aria-current="true"> <span class="d-sm-inline ms-3"><i class="fa-solid fa-money-bill-trend-up"></i> Annual View</span></a>
-                                <a class="nav-link text-truncate" href="{%url 'annual_target_view'%}" aria-current="true"> <span class="d-sm-inline ms-3"><i class="fa-solid fa-money-bill-trend-up"></i> Annual Target</span></a>
-                                <a class="nav-link text-truncate" href="{%url 'Saving_goal'%}" aria-current="true"> <span class="d-sm-inline ms-3"><i class="fa-solid fa-sack-dollar"></i> Saving Goal View</span></a>
-                                <a class="nav-link text-truncate" href="{%url 'accounts_view'%}" aria-current="true"> <span class="d-sm-inline ms-3"><i class="fa-solid fa-building-columns"></i> Accounts View</span></a>
-                            </li>
-                        </ul>
-                  </li>
-                  <li class="nav-item">
-                        <a class="nav-link text-truncate"  href="#submenu2" data-bs-toggle="collapse" aria-current="true">
-                            <i class="fa-solid fa-vault"></i> <span class="ms-1 d-sm-inline">Saving/Income</span><i class="fa fa-caret-down"></i></a>
-                        <ul class="collapse  nav flex-column ms-1" id="submenu2">
-                            <li class="nav-item">
-                                <a class="nav-link text-truncate" href="{%url 'saving_monthly_target'%}" aria-current="true"> <span class=" d-sm-inline ms-3"><i class="fa-solid fa-sack-dollar"></i> Set Saving Target</span></a>
-                                <a class="nav-link text-truncate" href="{%url 'goal_view'%}" aria-current="true"> <span class=" d-sm-inline ms-3"><i class="fa-solid fa-sack-dollar"></i> Set Saving Goal</span></a>
-                                <a class="nav-link text-truncate" href="{%url 'income_view'%}" aria-current="true"> <span class=" d-sm-inline ms-3"><i class="fa-solid fa-wallet"></i> Add expected income</span></a>
-                            </li>
-                        </ul>
-                  </li>
-                  <li class="nav-item">
-                        <a class="nav-link text-truncate"  href="#submenu3" data-bs-toggle="collapse" aria-current="true">
-                            <i class="fa-solid fa-gear"></i> <span class="ms-1 d-sm-inline">Settings</span><i class="fa fa-caret-down"></i></a>
-                        <ul class="collapse  nav flex-column ms-1" id="submenu3">
-                            <li class="nav-item">
-                                <a class="nav-link text-truncate" href="{%url 'add_account'%}" aria-current="true"> <span class=" d-sm-inline ms-3"><i class="fa-solid fa-building-columns"></i> Add Account</span></a>
-                                <a class="nav-link text-truncate" href="{% url 'notifications_view' %}"> <span class=" d-sm-inline ms-3"><i class="fa-solid fa-envelope"></i> Notifications</span></a>
-                                <a class="nav-link text-truncate" href="{%url 'category_add'%}" aria-current="true"> <span class=" d-sm-inline ms-3"><i class="fa-solid fa-icons"></i> Add Category</span></a>
-                                <a class="nav-link text-truncate" href="{%url 'add_bank'%}" aria-current="true"> <span class=" d-sm-inline ms-3"><i class="fa-solid fa-building-columns"></i> Add Bank</span></a>
-                                <a class="nav-link text-truncate" href="{%url 'keyword'%}" aria-current="true"> <span class=" d-sm-inline ms-3"><i class="fa-solid fa-equals"></i> Set Keywords</span></a>
-                                <a class="nav-link text-truncate" href="{%url 'target_insert'%}" aria-current="true"> <span class=" d-sm-inline ms-3"><i class="fa-regular fa-circle-dot"></i> Set Budget target</span></a>
-                                <a class="nav-link text-truncate" href="{%url 'family_invite'%}" aria-current="true"> <span class=" d-sm-inline ms-3"><i class="fa-solid fa-people-pulling"></i> Invite Family Member</span></a>
-                                <a class="nav-link text-truncate" href="{%url 'add_family'%}" aria-current="true"> <span class=" d-sm-inline ms-3"><i class="fa-solid fa-person-circle-plus"></i> Join a Family with a Token</span></a>
-                            </li>
-                        </ul>
-                  </li>
-                  <li class="nav-item">
-                        <a class="nav-link text-truncate"  href="#submenu4" data-bs-toggle="collapse" aria-current="true">
-                            <i class="fa-solid fa-money-bill-transfer"></i> <span class="ms-1 d-sm-inline">Transactions</span><i class="fa fa-caret-down"></i></a>
-                        <ul class="collapse  nav flex-column ms-1" id="submenu4">
-                            <li class="nav-item">
-                                <a class="nav-link text-truncate" href="{%url 'trans_page'%}" aria-current="true"> <span class="d-sm-inline ms-3"><i class="fa-solid fa-file-arrow-up"></i> Enter Transactions</span></a>
-                                <a class="nav-link text-truncate" href="{%url 'trans_view'%}" aria-current="true"> <span class="d-sm-inline ms-3"><i class="fa-solid fa-table"></i> View Transactions</span></a>
-                            </li>
-                        </ul>
-                  </li>
-
-          
-                  {% if isfamily %}
-
-                  <li class="nav-item">
-                        <a class="nav-link text-truncate"  href="#submenu5" data-bs-toggle="collapse" aria-current="true">
-                            <i class="fa-solid fa-house-chimney-window"></i> <span class="ms-1 d-sm-inline">Family</span><i class="fa fa-caret-down"></i></a>
-                        <ul class="collapse  nav flex-column ms-1" id="submenu5">
-                            <li class="nav-item">
-                                <a class="nav-link text-truncate" href="{%url 'family_dashboard_view'%}" aria-current="true"> <span class="d-sm-inline ms-3"><i class="fa-solid fa-gauge"></i> Family Dashboard</span></a>
-                                <a class="nav-link text-truncate" href="{%url 'monthly_view_family'%}" aria-current="true"> <span class="d-sm-inline ms-3"><i class="fa-solid fa-money-bill-trend-up"></i> Family Monthly View</span></a>
-                                <a class="nav-link text-truncate" href="{%url 'annual_actual_view_family'%}" aria-current="true"> <span class="d-sm-inline ms-3"><i class="fa-solid fa-money-bill-trend-up"></i> Family Annual View</span></a>
-                                <a class="nav-link text-truncate" href="{%url 'annual_target_view_family'%}" aria-current="true"> <span class="d-sm-inline ms-3"><i class="fa-solid fa-money-bill-trend-up"></i> Family Annual Target View</span></a>
-                                <a class="nav-link text-truncate" href="{%url 'Saving_goal_family'%}" aria-current="true"> <span class="d-sm-inline ms-3"><i class="fa-solid fa-sack-dollar"></i> Family Saving Goal View</span></a>
-                                <a class="nav-link text-truncate" href="{%url 'trans_view_family'%}" aria-current="true"> <span class="d-sm-inline ms-3"><i class="fa-solid fa-table"></i> Family Transactions View</span></a>
-                                <a class="nav-link text-truncate" href="{%url 'view_family_members'%}" aria-current="true"> <span class="d-sm-inline ms-3"><i class="fa-solid fa-people-group"></i> View Family Members</span></a>
-                            </li>
-                        </ul>
-                  </li>
-                  {%endif%}
-              </ul> 
-        </div>
-      </div>
-      {%endif%}
-      <div class="container-fluid m-0">
-        <nav class="navbar navbar-expand-lg bg-light">
-          <div class="container-fluid">
-          
-
-          <ul class="navbar-nav d-flex flex-row align-items-center">
-            {% if user.is_authenticated %}
-            <li class="nav-item ">
-              <a class="btn " data-bs-toggle="offcanvas" href="#offcanvasExample" aria-controls="offcanvasExample">
-              <span class="fa fa-bars"></span>
-            </li>
-            {%endif%}
-            <li class="nav-item ">
-              
-              {% if user.is_authenticated %}
-                <a class="nav-link p-0 me-2 me-lg-3" href={% url 'dashboard_view' %}>
-              {% else %}
-                <a class="nav-link p-0 me-2 me-lg-3" href="/">
-              {%endif%}
-              <img
-                  src="/media/logo-nb.png"
-                  height="60"
-                  alt="Logo"
-                  loading="lazy"
-                  style="d-inline-block align-top"
-              /></a>
-              </li>
-              {% if not user.is_authenticated %}
-              <li class="nav-item">
-                  <a class="nav-link text-success text-nowrap px-2 px-lg-3" href="{% url 'about' %}">About</a>
-              </li>
-              {%endif%}
-          </ul>
-          <!-- Left links -->
-            <!-- Left links -->
-
-            <div class="d-grid gap-2 d-md-flex justify-content-md-end">
-              {% if user.is_authenticated %}
-                <form action="{% url 'logout' %}" method="post" style="display:inline;">
-                {% csrf_token %}
-                  <div class="btn-group dropstart">
-                    <button type="button" class="btn btn-danger dropdown-toggle" data-bs-toggle="dropdown" aria-expanded="false">
-                      <i class="fa-regular fa-user"></i>
-                    </button>
-                    <ul class="dropdown-menu dropdown-menu-right">
-                      <li><a class="dropdown-item" href="{% url 'profile_view' %}">Profile</a></li>
-                      <li><hr class="dropdown-divider"></li>
-                      <li><button type="submit" data-mdb-ripple-init type="button" class="btn btn-link px-3 me-2 text-success">Logout</button></li>
-                    </ul>
-                  </div>
-                </form>
-                {% else %}
-                  <a href="/register" data-mdb-ripple-init type="button" class="btn btn-primary w-100 w-md-auto">Sign up for free</a>
-                {%endif%}
-              </div>
-          
+        {% if user.is_authenticated %}
+        <nav class="mn-nav" aria-label="Main">
+          <a href="{% url 'dashboard_view' %}" data-mn-section="dashboard">Dashboard</a>
+          <a href="{% url 'trans_view' %}" data-mn-section="trans">Transactions</a>
+          <div class="dropdown">
+            <button type="button" data-bs-toggle="dropdown" aria-expanded="false" data-mn-section="reports">Reports <i class="fa-solid fa-chevron-down fa-xs" aria-hidden="true"></i></button>
+            <ul class="dropdown-menu">
+              <li><a class="dropdown-item" href="{% url 'monthly_view' %}"><i class="fa-solid fa-calendar-day"></i> Monthly</a></li>
+              <li><a class="dropdown-item" href="{% url 'annual_actual_view' %}"><i class="fa-solid fa-calendar"></i> Yearly</a></li>
+              <li><a class="dropdown-item" href="{% url 'annual_target_view' %}"><i class="fa-solid fa-bullseye"></i> Yearly targets</a></li>
+              <li><a class="dropdown-item" href="{% url 'Saving_goal' %}"><i class="fa-solid fa-piggy-bank"></i> Saving goals</a></li>
+              <li><a class="dropdown-item" href="{% url 'accounts_view' %}"><i class="fa-solid fa-building-columns"></i> Account balances</a></li>
+            </ul>
           </div>
+          <div class="dropdown">
+            <button type="button" data-bs-toggle="dropdown" aria-expanded="false" data-mn-section="budgets">Budgets <i class="fa-solid fa-chevron-down fa-xs" aria-hidden="true"></i></button>
+            <ul class="dropdown-menu">
+              <li><a class="dropdown-item" href="{% url 'target_insert' %}"><i class="fa-regular fa-circle-dot"></i> Budget targets</a></li>
+              <li><a class="dropdown-item" href="{% url 'saving_monthly_target' %}"><i class="fa-solid fa-sack-dollar"></i> Monthly saving target</a></li>
+              <li><a class="dropdown-item" href="{% url 'goal_view' %}"><i class="fa-solid fa-flag-checkered"></i> Saving goals</a></li>
+              <li><a class="dropdown-item" href="{% url 'income_view' %}"><i class="fa-solid fa-wallet"></i> Expected income</a></li>
+              <li><hr class="dropdown-divider"></li>
+              <li><a class="dropdown-item" href="{% url 'category_add' %}"><i class="fa-solid fa-icons"></i> Categories</a></li>
+              <li><a class="dropdown-item" href="{% url 'keyword' %}"><i class="fa-solid fa-tags"></i> Keywords</a></li>
+            </ul>
           </div>
+          <a href="{% url 'insights_view' %}" data-mn-section="insights">Insights</a>
+          <a href="{% url 'add_account' %}" data-mn-section="accounts">Accounts</a>
+          {% if mn_in_family %}
+          <div class="dropdown">
+            <button type="button" data-bs-toggle="dropdown" aria-expanded="false" data-mn-section="family">Family <i class="fa-solid fa-chevron-down fa-xs" aria-hidden="true"></i></button>
+            <ul class="dropdown-menu">
+              <li><a class="dropdown-item" href="{% url 'family_dashboard_view' %}"><i class="fa-solid fa-gauge"></i> Family dashboard</a></li>
+              <li><a class="dropdown-item" href="{% url 'monthly_view_family' %}"><i class="fa-solid fa-calendar-day"></i> Family monthly</a></li>
+              <li><a class="dropdown-item" href="{% url 'annual_actual_view_family' %}"><i class="fa-solid fa-calendar"></i> Family yearly</a></li>
+              <li><a class="dropdown-item" href="{% url 'annual_target_view_family' %}"><i class="fa-solid fa-bullseye"></i> Family yearly targets</a></li>
+              <li><a class="dropdown-item" href="{% url 'Saving_goal_family' %}"><i class="fa-solid fa-piggy-bank"></i> Family saving goals</a></li>
+              <li><a class="dropdown-item" href="{% url 'trans_view_family' %}"><i class="fa-solid fa-list"></i> Family transactions</a></li>
+              <li><a class="dropdown-item" href="{% url 'view_family_members' %}"><i class="fa-solid fa-people-group"></i> Members</a></li>
+            </ul>
+          </div>
+          {% endif %}
         </nav>
-      </div>
 
-
-
-
-
-
-
-
-
-        {% comment %} <div class="sidenav">
-
-          <li class="mb-1"> 
-            <a href={% url 'dashboard_view' %}  class="btn btn-toggle align-items-center rounded collapsed">Dashboard</a>
-          </li>
-          <li class="mb-1">       
-            <button class="btn btn-toggle align-items-center rounded collapsed" data-bs-toggle="collapse" data-bs-target="#Reports-collapse" aria-expanded="true">
-              Reports
-              <i class="fa fa-caret-down"></i>
-            </button>
-            <div class="collapse show" id="Reports-collapse">
-              <ul class="btn-toggle-nav list-unstyled fw-normal pb-1 small">
-                <li><a href="{%url 'monthly_view'%}" >Monthly</a></li>
-                <li><a href="{%url 'annual_actual_view'%}" >Annually</a></li>
-                <li><a href="{%url 'annual_target_view'%}" >Annual Target</a></li>
-                <li><a href="{%url 'Saving_goal'%}" >Saving Goal View</a></li>
-                <li><a href="{%url 'accounts_view'%}" >Accounts</a></li>
-              </ul>
-            </div>
-          </li>
-          <li class="mb-1">       
-            <button class="btn btn-toggle align-items-center rounded collapsed" data-bs-toggle="collapse" data-bs-target="#saving-collapse" aria-expanded="true">
-              Saving/Income
-              <i class="fa fa-caret-down"></i>
-            </button>
-            <div class="collapse show" id="saving-collapse">
-              <ul class="btn-toggle-nav list-unstyled fw-normal pb-1 small">
-                <li><a href="{%url 'saving_monthly_target'%}" >Set Saving Target </a></li>
-                <li><a href="{%url 'goal_view'%}" >Set Saving Goal </a></li>
-                <li><a href="{%url 'income_view'%}" >Add expected income</a></li>
-              </ul>
-            </div>
-          </li>
-          <li class="mb-1">       
-            <button class="btn btn-toggle align-items-center rounded collapsed" data-bs-toggle="collapse" data-bs-target="#Settings-collapse" aria-expanded="true">
-              Settings
-              <i class="fa fa-caret-down"></i>
-            </button>
-            <div class="collapse show" id="Settings-collapse">
-              <ul class="btn-toggle-nav list-unstyled fw-normal pb-1 small">
-                <li><a href="{%url 'add_account'%}" >Add Account</a></li>
-                <li><a href="{%url 'category_add'%}" >Add Category</a></li>
-                <li><a href="{%url 'add_bank'%}" >Add Bank</a></li>
-                <li><a href="{%url 'keyword'%}" >Set Keywords</a></li>
-                <li><a href="{%url 'target_insert'%}" >Set Buget target</a></li>
-                <li><a href="{%url 'family_invite'%}" >Invite Family</a></li>
-                <li><a href="{%url 'add_family'%}" >Add Family with Token</a></li>
-                
-              </ul>
-            </div>
-          </li>
-          <li class="mb-1">       
-            <button class="btn btn-toggle align-items-center rounded collapsed" data-bs-toggle="collapse" data-bs-target="#transactions-collapse" aria-expanded="true">
-              Transactions
-              <i class="fa fa-caret-down"></i>
-            </button>
-            <div class="collapse show" id="transactions-collapse">
-              <ul class="btn-toggle-nav list-unstyled fw-normal pb-1 small">
-                <li><a href="{%url 'trans_page'%}" >Enter Transactions</a></li>
-                <li><a href="{%url 'trans_view'%}" >View Transactions</a></li>
-              </ul>
-            </div>
-          </li>
-          {% if isfamily %}
-          <li class="mb-1">       
-            <button class="btn btn-toggle align-items-center rounded collapsed" data-bs-toggle="collapse" data-bs-target="#family-collapse" aria-expanded="true">
-              Family
-              <i class="fa fa-caret-down"></i>
-            </button>
-            <div class="collapse show" id="family-collapse">
-              <ul class="btn-toggle-nav list-unstyled fw-normal pb-1 small">
-
-                <li><a href="{% url 'family_dashboard_view' %}" >Family Dashboard</a></li>
-                <li><a href="{%url 'monthly_view_family'%}" >Family Monthly View</a></li>
-                <li><a href="{%url 'annual_actual_view_family'%}" >Family Annual View</a></li>
-                <li><a href="{%url 'annual_target_view_family'%}" >Family Annual Target View</a></li>
-                <li><a href="{%url 'Saving_goal_family'%}" >Family Saving Goal View</a></li>
-                <li><a href="{%url 'trans_view_family'%}" >Family Transactions View</a></li>
-                <li><a href="{%url 'view_family_members'%}" >View Family Members</a></li>
-              </ul>
-            </div>
-          </li>
-          {%endif%}
-          <div id="line-content">
-            <hr id="line">
+        <div class="mn-actions">
+          <button type="button" class="mn-search-btn" data-mn-cmdk aria-label="Search (Ctrl+K)">
+            <i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i> <span class="mn-search-label">Search</span> <kbd>Ctrl K</kbd>
+          </button>
+          <button type="button" class="mn-icon-btn d-lg-none" data-mn-cmdk aria-label="Search"><i class="fa-solid fa-magnifying-glass"></i></button>
+          <button type="button" class="mn-icon-btn" data-mn-theme-toggle aria-label="Switch light or dark mode" title="Light / dark mode">
+            <i class="fa-solid fa-moon" aria-hidden="true"></i>
+          </button>
+          <div class="dropdown">
+            <button type="button" class="mn-avatar" data-bs-toggle="dropdown" aria-expanded="false" aria-label="Account menu">{{ mn_initials }}</button>
+            <ul class="dropdown-menu dropdown-menu-end">
+              <li><h2 class="dropdown-header">{{ user.get_full_name|default:user.username }}</h2></li>
+              <li><a class="dropdown-item" href="{% url 'profile_view' %}"><i class="fa-regular fa-user"></i> Profile</a></li>
+              <li><a class="dropdown-item" href="{% url 'notifications_view' %}"><i class="fa-regular fa-envelope"></i> Notifications</a></li>
+              <li><a class="dropdown-item" href="{% url 'add_bank' %}"><i class="fa-solid fa-landmark"></i> Banks</a></li>
+              <li><a class="dropdown-item" href="{% url 'family_invite' %}"><i class="fa-solid fa-user-plus"></i> Invite family member</a></li>
+              <li><a class="dropdown-item" href="{% url 'add_family' %}"><i class="fa-solid fa-key"></i> Join a family</a></li>
+              <li><hr class="dropdown-divider"></li>
+              <li>
+                <form action="{% url 'logout' %}" method="post">{% csrf_token %}
+                  <button type="submit" class="dropdown-item"><i class="fa-solid fa-arrow-right-from-bracket"></i> Log out</button>
+                </form>
+              </li>
+            </ul>
           </div>
-        </div> {% endcomment %}
-    <div>
+        </div>
+        {% else %}
+        <div class="mn-actions">
+          <a class="btn btn-link" href="{% url 'about' %}">About</a>
+          <button type="button" class="mn-icon-btn" data-mn-theme-toggle aria-label="Switch light or dark mode"><i class="fa-solid fa-moon" aria-hidden="true"></i></button>
+          {% if request.path != '/register/' %}<a href="{% url 'register' %}" class="btn btn-primary">Sign up</a>{% endif %}
+        </div>
+        {% endif %}
+      </div>
+    </header>
 
-      {% block content %}
+    {% if user.is_authenticated %}
+    <nav class="mn-tabbar" aria-label="Quick">
+      <a href="{% url 'dashboard_view' %}" data-mn-section="dashboard"><i class="fa-solid fa-house" aria-hidden="true"></i>Home</a>
+      <a href="{% url 'trans_view' %}" data-mn-section="trans"><i class="fa-solid fa-list" aria-hidden="true"></i>Transactions</a>
+      <a href="{% url 'trans_page' %}" class="mn-fab" aria-label="Add or upload transactions"><i class="fa-solid fa-plus" aria-hidden="true"></i></a>
+      <a href="{% url 'insights_view' %}" data-mn-section="insights"><i class="fa-solid fa-chart-simple" aria-hidden="true"></i>Insights</a>
+      <button type="button" data-bs-toggle="offcanvas" data-bs-target="#mnMore" aria-controls="mnMore"><i class="fa-solid fa-ellipsis" aria-hidden="true"></i>More</button>
+    </nav>
 
-      {% endblock %}
-      <hr>
-      <footer>
-          <p>
-              <a href="{% url 'terms' %}">Terms and Conditions</a> |
-              <a href="{% url 'privacy' %}">Privacy Policy</a> |
-              <a href="{% url 'contact' %}">Contact</a>
-          </p>
-          <p>© {% now "Y" %} MoneyNut</p>
-      </footer>
+    <div class="offcanvas offcanvas-bottom" tabindex="-1" id="mnMore" aria-labelledby="mnMoreTitle" style="height: auto; max-height: 85vh; border-radius: 20px 20px 0 0;">
+      <div class="offcanvas-header pb-0">
+        <h2 class="offcanvas-title h5" id="mnMoreTitle">Menu</h2>
+        <button type="button" class="btn-close" data-bs-dismiss="offcanvas" aria-label="Close"></button>
+      </div>
+      <div class="offcanvas-body pt-2">
+        <ul class="list-unstyled m-0">
+          <li><h3 class="dropdown-header px-2 mt-2">Reports</h3></li>
+          <li><a class="dropdown-item" href="{% url 'monthly_view' %}"><i class="fa-solid fa-calendar-day"></i> Monthly</a></li>
+          <li><a class="dropdown-item" href="{% url 'annual_actual_view' %}"><i class="fa-solid fa-calendar"></i> Yearly</a></li>
+          <li><a class="dropdown-item" href="{% url 'annual_target_view' %}"><i class="fa-solid fa-bullseye"></i> Yearly targets</a></li>
+          <li><a class="dropdown-item" href="{% url 'Saving_goal' %}"><i class="fa-solid fa-piggy-bank"></i> Saving goals</a></li>
+          <li><a class="dropdown-item" href="{% url 'accounts_view' %}"><i class="fa-solid fa-building-columns"></i> Account balances</a></li>
+          <li><h3 class="dropdown-header px-2 mt-3">Budgets</h3></li>
+          <li><a class="dropdown-item" href="{% url 'target_insert' %}"><i class="fa-regular fa-circle-dot"></i> Budget targets</a></li>
+          <li><a class="dropdown-item" href="{% url 'saving_monthly_target' %}"><i class="fa-solid fa-sack-dollar"></i> Monthly saving target</a></li>
+          <li><a class="dropdown-item" href="{% url 'goal_view' %}"><i class="fa-solid fa-flag-checkered"></i> Set saving goals</a></li>
+          <li><a class="dropdown-item" href="{% url 'income_view' %}"><i class="fa-solid fa-wallet"></i> Expected income</a></li>
+          <li><a class="dropdown-item" href="{% url 'category_add' %}"><i class="fa-solid fa-icons"></i> Categories</a></li>
+          <li><a class="dropdown-item" href="{% url 'keyword' %}"><i class="fa-solid fa-tags"></i> Keywords</a></li>
+          {% if mn_in_family %}
+          <li><h3 class="dropdown-header px-2 mt-3">Family</h3></li>
+          <li><a class="dropdown-item" href="{% url 'family_dashboard_view' %}"><i class="fa-solid fa-gauge"></i> Family dashboard</a></li>
+          <li><a class="dropdown-item" href="{% url 'monthly_view_family' %}"><i class="fa-solid fa-calendar-day"></i> Family monthly</a></li>
+          <li><a class="dropdown-item" href="{% url 'annual_actual_view_family' %}"><i class="fa-solid fa-calendar"></i> Family yearly</a></li>
+          <li><a class="dropdown-item" href="{% url 'trans_view_family' %}"><i class="fa-solid fa-list"></i> Family transactions</a></li>
+          <li><a class="dropdown-item" href="{% url 'view_family_members' %}"><i class="fa-solid fa-people-group"></i> Members</a></li>
+          {% endif %}
+          <li><h3 class="dropdown-header px-2 mt-3">Settings</h3></li>
+          <li><a class="dropdown-item" href="{% url 'add_account' %}"><i class="fa-solid fa-building-columns"></i> Accounts</a></li>
+          <li><a class="dropdown-item" href="{% url 'add_bank' %}"><i class="fa-solid fa-landmark"></i> Banks</a></li>
+          <li><a class="dropdown-item" href="{% url 'notifications_view' %}"><i class="fa-regular fa-envelope"></i> Notifications</a></li>
+          <li><a class="dropdown-item" href="{% url 'profile_view' %}"><i class="fa-regular fa-user"></i> Profile</a></li>
+          <li><a class="dropdown-item" href="{% url 'family_invite' %}"><i class="fa-solid fa-user-plus"></i> Invite family member</a></li>
+          <li><a class="dropdown-item" href="{% url 'add_family' %}"><i class="fa-solid fa-key"></i> Join a family</a></li>
+        </ul>
+      </div>
     </div>
-      {% block extra_scripts %}
-        
-      {% endblock %}
+    {% endif %}
 
+    <main class="mn-main" id="mnMain">
+      {% block content %}{% endblock %}
+    </main>
+
+    <footer class="mn-footer">
+      <p>
+        <a href="{% url 'terms' %}">Terms</a> ·
+        <a href="{% url 'privacy' %}">Privacy</a> ·
+        <a href="{% url 'contact' %}">Contact</a>
+      </p>
+      <p>© {% now "Y" %} MoneyNut</p>
+    </footer>
+
+    <script src="{% static 'js/mn.js' %}"></script>
+    {% block extra_scripts %}{% endblock %}
+  </body>
 </html>

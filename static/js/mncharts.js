@@ -16,6 +16,8 @@
 (function () {
   'use strict';
 
+  var PALETTE_DARK = ['#2FA27E', '#7FD3B4', '#F2B45C', '#7E9BE0', '#E07A63',
+    '#B094E3', '#4CC2B3', '#EDD38A', '#9AA3AD', '#D98A5E', '#6FA4FF', '#C2C8CF'];
   var PALETTE = ['#0B6B53', '#5FB79A', '#F0A43A', '#4E6FBF', '#C8553D',
     '#8E6CC9', '#2A9D8F', '#E9C46A', '#6B7280', '#B4532A', '#3A86FF', '#9CA3AF'];
 
@@ -50,10 +52,45 @@
     return String(i + 1);
   }
 
+  var ALL = [];
+
+  function token(name, fallback) {
+    var v = getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+    return v || fallback;
+  }
+
+  function hasAnyValue(series) {
+    return series.some(function (s) {
+      return (s.dataPoints || []).some(function (p) {
+        var v = pointValue(p);
+        return Array.isArray(v) ? v.some(Boolean) : (v !== null && !isNaN(v) && Number(v) !== 0);
+      });
+    });
+  }
+
+  // Shown instead of an empty chart. The container can set
+  // data-empty-title, data-empty-text and data-empty-template (id of a <template>).
+  function showEmpty(container, o) {
+    var d = container.dataset || {};
+    var title = d.emptyTitle || (o.mnEmpty && o.mnEmpty.title) || 'Nothing to show yet';
+    var text = d.emptyText || (o.mnEmpty && o.mnEmpty.text) || 'This chart fills in once there is data for this period.';
+    container.innerHTML = '';
+    var box = document.createElement('div');
+    box.className = 'mn-empty';
+    box.innerHTML = '<div class="mn-empty-icon" aria-hidden="true"><i class="fa-solid fa-chart-simple"></i></div><h3></h3><p></p>';
+    box.querySelector('h3').textContent = title;
+    box.querySelector('p').textContent = text;
+    var tpl = d.emptyTemplate && document.getElementById(d.emptyTemplate);
+    if (tpl && tpl.content) box.appendChild(tpl.content.cloneNode(true));
+    container.appendChild(box);
+  }
+
   function MNChart(container, options) {
     this.container = typeof container === 'string' ? document.getElementById(container) : container;
     this.options = options || {};
     this.chart = null;
+    this.rendered = false;
+    ALL.push(this);
   }
 
   MNChart.prototype.destroy = function () {
@@ -65,16 +102,28 @@
     var o = this.options;
     var series = (o.data || []).filter(Boolean);
     this.destroy();
+    this.rendered = true;
 
     if (o.height) this.container.style.height = o.height + 'px';
+    if (!this.container.style.position) this.container.style.position = 'relative';
+    if (!hasAnyValue(series)) { showEmpty(this.container, o); return; }
     var canvas = this.container.querySelector('canvas.mn-chart');
     if (!canvas) {
       this.container.innerHTML = '';
       canvas = document.createElement('canvas');
       canvas.className = 'mn-chart';
+      canvas.setAttribute('role', 'img');
+      canvas.setAttribute('aria-label', (o.title && o.title.text) || 'Chart');
       this.container.appendChild(canvas);
     }
-    if (!this.container.style.position) this.container.style.position = 'relative';
+    var C = {
+      text: token('--mn-text-2', '#374151'),
+      title: token('--mn-text', '#111827'),
+      grid: token('--mn-grid', '#EEF0F3'),
+      surface: token('--mn-surface', '#FFFFFF'),
+    };
+    var narrow = this.container.clientWidth < 460;
+    var PAL = window.mnIsDark && window.mnIsDark() ? PALETTE_DARK : PALETTE;
 
     var first = series[0] || {};
     var kind = first.type || 'column';
@@ -99,10 +148,11 @@
     var hasY2 = series.some(function (s) { return s.axisYType === 'secondary'; });
 
     var datasets = series.map(function (s, si) {
-      var color = s.color || PALETTE[si % PALETTE.length];
+      // The design palette replaces the colours old pages hard-coded.
+      var color = PAL[si % PAL.length];
       var values = labels.map(function () { return null; });
       var raw = labels.map(function () { return null; });
-      var colors = labels.map(function (_, i) { return isPie ? PALETTE[i % PALETTE.length] : color; });
+      var colors = labels.map(function (_, i) { return isPie ? PAL[i % PAL.length] : color; });
       var running = 0;
       (s.dataPoints || []).forEach(function (p, i) {
         var idx = seen[labelOf(p, i)];
@@ -126,7 +176,7 @@
         mnRaw: raw,
         mnSeries: s,
         backgroundColor: isPie || s.type === 'column' || s.type === 'bar' || s.type === 'waterfall' ? colors : color,
-        borderColor: isPie ? '#FFFFFF' : color,
+        borderColor: isPie ? C.surface : color,
         borderWidth: isPie ? 2 : (s.lineThickness || 2),
       };
       if (s.type === 'line' || s.type === 'stepLine') {
@@ -152,8 +202,10 @@
     function valueAxis(a, fmt) {
       var axis = {
         beginAtZero: a.includeZero !== false,
-        title: { display: !!a.title, text: a.title || '' },
+        title: { display: !!a.title, text: a.title || '', color: C.text },
+        border: { display: false },
         ticks: {
+          color: C.text,
           callback: function (v) {
             // Axis ticks: whole numbers without decimals; the axis's own
             // prefix/suffix wins over the series' value format.
@@ -163,7 +215,7 @@
             return formatNumber(v, t, a.prefix, a.suffix);
           },
         },
-        grid: { color: '#EEF0F3' },
+        grid: { color: C.grid },
       };
       if (a.minimum !== undefined) axis.min = a.minimum;
       if (a.maximum !== undefined) axis.max = a.maximum;
@@ -177,13 +229,17 @@
       var catKey = horizontal ? 'y' : 'x';
       scales[valueKey] = valueAxis(ax, seriesFmt);
       scales[catKey] = {
-        title: { display: !!(o.axisX && o.axisX.title), text: (o.axisX && o.axisX.title) || '' },
+        title: { display: !!(o.axisX && o.axisX.title), text: (o.axisX && o.axisX.title) || '', color: C.text },
         grid: { display: false },
+        border: { color: C.grid },
         stacked: stacked100,
-        ticks: { autoSkip: !(o.axisX && o.axisX.interval === 1) },
+        ticks: { color: C.text, autoSkip: !(o.axisX && o.axisX.interval === 1) },
       };
+      // A second axis whose series are all empty is hidden instead of showing 0–1.
+      var y2HasData = hasY2 && hasAnyValue(series.filter(function (s) { return s.axisYType === 'secondary'; }));
       if (hasY2) {
         scales.y2 = valueAxis(ax2, seriesFmt);
+        scales.y2.display = y2HasData;
         scales.y2.position = horizontal ? 'top' : 'right';
         scales.y2.grid = { drawOnChartArea: false };
         if (horizontal) { scales.y2.axis = 'x'; }
@@ -191,7 +247,9 @@
     }
 
     var showLegend = isPie || series.some(function (s) { return s.showInLegend; });
-    var titleText = o.title && o.title.text;
+    // Pages with their own panel heading don't need the chart's title too.
+    var card = this.container.closest('.card');
+    var titleText = card && card.querySelector('.mn-panel-head') ? '' : (o.title && o.title.text);
 
     var config = {
       type: isPie ? kind : (series.every(function (s) { return s.type === 'line' || s.type === 'stepLine'; }) ? 'line' : 'bar'),
@@ -210,14 +268,14 @@
             display: !!titleText,
             text: titleText || '',
             align: o.title && o.title.horizontalAlign === 'left' ? 'start' : 'center',
-            font: { size: (o.title && o.title.fontSize) || 16, weight: '600' },
-            color: '#111827',
+            font: { size: Math.min((o.title && o.title.fontSize) || 15, 16), weight: '600' },
+            color: C.title,
             padding: { bottom: 12 },
           },
           legend: {
             display: showLegend,
-            position: isPie ? 'right' : 'bottom',
-            labels: { usePointStyle: true, boxWidth: 8, color: '#374151' },
+            position: isPie && !narrow ? 'right' : 'bottom',
+            labels: { usePointStyle: true, boxWidth: 8, color: C.text },
           },
           tooltip: {
             callbacks: {
@@ -264,6 +322,11 @@
     Chart.defaults.font.family = "Inter, system-ui, -apple-system, 'Segoe UI', sans-serif";
     Chart.defaults.color = '#4B5563';
   }
+
+  // Redraw every chart in the new colours when light/dark mode changes.
+  window.addEventListener('mn-theme', function () {
+    ALL.forEach(function (c) { if (c.rendered && document.body.contains(c.container)) c.render(); });
+  });
 
   window.MNChart = MNChart;
   window.MNCharts = { format: formatNumber };

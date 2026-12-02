@@ -1,32 +1,13 @@
-{%  extends "layout.html" %}
-
-{% block title %}transaction View{% endblock %}
-
-{% block extra_head %}
-{% endblock %}
+{% extends "layout.html" %}
+{% block title %}Check your email{% endblock %}
 
 {% block content %}
-<div class = 'card-reset-password-page'>
-    <div class='row'>
-        <div class = 'col-12'>
-            <h>Password Reset Sent </h>      
-        </div>
-    <div class='row'>
-        <div class = 'col-12'>
-            <p> We havwe emailed you instructions for settings your Password, if an account exists with email you entered. You should receive it shortly</p>
-        </div>
-    </div>
+<div class="mn-auth">
+  <section class="card mn-auth-card">
+    <div class="mn-empty-icon mx-auto" aria-hidden="true"><i class="fa-regular fa-envelope"></i></div>
+    <h1>Check your email</h1>
+    <p class="mn-sub">If an account uses the email you entered, we've sent instructions for setting a new password. It should arrive in a few minutes. Check your spam folder too.</p>
+    <p class="mn-auth-foot"><a href="{% url 'loginpage' %}">Back to log in</a></p>
+  </section>
 </div>
-
-    
-
-
-
-
-{% endblock %}
-
-{% block extra_scripts %}
-
-{% load static %}  
-
 {% endblock %}
