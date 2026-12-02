@@ -544,3 +544,14 @@ input, select, textarea { font-family: var(--mn-font); }
 .content { margin-left: 0; }
 .vh-100 { min-height: calc(100vh - 140px); height: auto !important; }
 .backgroundimage { background-image: none; }
+
+/* ---------- Personal / Family switch ---------- */
+.mn-scope { display: inline-flex; background: var(--mn-surface-2); border-radius: 10px; padding: 3px; flex: 0 0 auto; margin: 0; }
+.mn-scope button { border: 0; background: transparent; border-radius: 8px; padding: 0 12px; min-height: 34px; font: 500 14px var(--mn-font); color: var(--mn-text-2); }
+.mn-scope button[aria-pressed="true"] { background: var(--mn-surface); color: var(--mn-text); font-weight: 600; box-shadow: var(--mn-shadow); }
+.mn-scope-wide { display: flex; }
+.mn-scope-wide button { flex: 1; min-height: 44px; }
+.mn-family-bar { background: var(--mn-info-bg); color: var(--mn-info-text); text-align: center; font-size: 13px; font-weight: 500; padding: 6px 12px; }
+@media (max-width: 991.98px) { .mn-topbar .mn-scope { display: none; } }
+
+@media (max-width: 1199.98px) { .mn-brand span { display: none; } .mn-topbar .mn-scope button { padding: 0 9px; } }

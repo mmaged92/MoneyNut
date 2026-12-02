@@ -1,0 +1,12 @@
+<div style="font-family: Arial, Helvetica, sans-serif; color: #111827; max-width: 520px; line-height: 1.5;">
+  <h2 style="margin: 0 0 12px;">{{ owner_name }} shared an account with you</h2>
+  <p><strong>{{ owner_name }}</strong> wants to share the account <strong>{{ account_name }}</strong> with you on MoneyNut.</p>
+  <p>Once you accept, you'll both see this account and its transactions, and you'll get a Family view with a shared budget. Your other accounts stay private.</p>
+  <p style="margin: 24px 0;">
+    <a href="{{ link }}" style="background: #0B6B53; color: #ffffff; padding: 12px 20px; border-radius: 10px; text-decoration: none; font-weight: bold;">Accept the invitation</a>
+  </p>
+  {% if not has_account %}
+  <p>New to MoneyNut? <a href="{{ signup_link }}">Create your account</a> with this email address first, then open the link above.</p>
+  {% endif %}
+  <p style="color: #6B7280; font-size: 13px;">If you weren't expecting this, you can ignore this email.</p>
+</div>

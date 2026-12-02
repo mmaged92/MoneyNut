@@ -73,23 +73,16 @@
           </div>
           <a href="{% url 'insights_view' %}" data-mn-section="insights">Insights</a>
           <a href="{% url 'add_account' %}" data-mn-section="accounts">Accounts</a>
-          {% if mn_in_family %}
-          <div class="dropdown">
-            <button type="button" data-bs-toggle="dropdown" aria-expanded="false" data-mn-section="family">Family <i class="fa-solid fa-chevron-down fa-xs" aria-hidden="true"></i></button>
-            <ul class="dropdown-menu">
-              <li><a class="dropdown-item" href="{% url 'family_dashboard_view' %}"><i class="fa-solid fa-gauge"></i> Family dashboard</a></li>
-              <li><a class="dropdown-item" href="{% url 'monthly_view_family' %}"><i class="fa-solid fa-calendar-day"></i> Family monthly</a></li>
-              <li><a class="dropdown-item" href="{% url 'annual_actual_view_family' %}"><i class="fa-solid fa-calendar"></i> Family yearly</a></li>
-              <li><a class="dropdown-item" href="{% url 'annual_target_view_family' %}"><i class="fa-solid fa-bullseye"></i> Family yearly targets</a></li>
-              <li><a class="dropdown-item" href="{% url 'Saving_goal_family' %}"><i class="fa-solid fa-piggy-bank"></i> Family saving goals</a></li>
-              <li><a class="dropdown-item" href="{% url 'trans_view_family' %}"><i class="fa-solid fa-list"></i> Family transactions</a></li>
-              <li><a class="dropdown-item" href="{% url 'view_family_members' %}"><i class="fa-solid fa-people-group"></i> Members</a></li>
-            </ul>
-          </div>
-          {% endif %}
         </nav>
 
         <div class="mn-actions">
+          {% if mn_has_joint %}
+          <form method="post" action="{% url 'set_scope' %}" class="mn-scope" role="group" aria-label="Show Personal or Family">{% csrf_token %}
+            <input type="hidden" name="next" value="{{ request.get_full_path }}">
+            <button type="submit" name="scope" value="personal" aria-pressed="{% if mn_family_view %}false{% else %}true{% endif %}">Personal</button>
+            <button type="submit" name="scope" value="family" aria-pressed="{% if mn_family_view %}true{% else %}false{% endif %}">Family</button>
+          </form>
+          {% endif %}
           <button type="button" class="mn-search-btn" data-mn-cmdk aria-label="Search (Ctrl+K)">
             <i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i> <span class="mn-search-label">Search</span> <kbd>Ctrl K</kbd>
           </button>
@@ -104,8 +97,7 @@
               <li><a class="dropdown-item" href="{% url 'profile_view' %}"><i class="fa-regular fa-user"></i> Profile</a></li>
               <li><a class="dropdown-item" href="{% url 'notifications_view' %}"><i class="fa-regular fa-envelope"></i> Notifications</a></li>
               <li><a class="dropdown-item" href="{% url 'add_bank' %}"><i class="fa-solid fa-landmark"></i> Banks</a></li>
-              <li><a class="dropdown-item" href="{% url 'family_invite' %}"><i class="fa-solid fa-user-plus"></i> Invite family member</a></li>
-              <li><a class="dropdown-item" href="{% url 'add_family' %}"><i class="fa-solid fa-key"></i> Join a family</a></li>
+              <li><a class="dropdown-item" href="{% url 'add_account' %}#joint"><i class="fa-solid fa-user-group"></i> Joint accounts{% if mn_invites %} <span class="badge bg-info ms-auto">{{ mn_invites }}</span>{% endif %}</a></li>
               <li><hr class="dropdown-divider"></li>
               <li>
                 <form action="{% url 'logout' %}" method="post">{% csrf_token %}
@@ -140,6 +132,13 @@
         <button type="button" class="btn-close" data-bs-dismiss="offcanvas" aria-label="Close"></button>
       </div>
       <div class="offcanvas-body pt-2">
+        {% if mn_has_joint %}
+        <form method="post" action="{% url 'set_scope' %}" class="mn-scope mn-scope-wide mb-2" role="group" aria-label="Show Personal or Family">{% csrf_token %}
+          <input type="hidden" name="next" value="{{ request.get_full_path }}">
+          <button type="submit" name="scope" value="personal" aria-pressed="{% if mn_family_view %}false{% else %}true{% endif %}">Personal</button>
+          <button type="submit" name="scope" value="family" aria-pressed="{% if mn_family_view %}true{% else %}false{% endif %}">Family</button>
+        </form>
+        {% endif %}
         <ul class="list-unstyled m-0">
           <li><h3 class="dropdown-header px-2 mt-2">Reports</h3></li>
           <li><a class="dropdown-item" href="{% url 'monthly_view' %}"><i class="fa-solid fa-calendar-day"></i> Monthly</a></li>
@@ -154,26 +153,20 @@
           <li><a class="dropdown-item" href="{% url 'income_view' %}"><i class="fa-solid fa-wallet"></i> Expected income</a></li>
           <li><a class="dropdown-item" href="{% url 'category_add' %}"><i class="fa-solid fa-icons"></i> Categories</a></li>
           <li><a class="dropdown-item" href="{% url 'keyword' %}"><i class="fa-solid fa-tags"></i> Keywords</a></li>
-          {% if mn_in_family %}
-          <li><h3 class="dropdown-header px-2 mt-3">Family</h3></li>
-          <li><a class="dropdown-item" href="{% url 'family_dashboard_view' %}"><i class="fa-solid fa-gauge"></i> Family dashboard</a></li>
-          <li><a class="dropdown-item" href="{% url 'monthly_view_family' %}"><i class="fa-solid fa-calendar-day"></i> Family monthly</a></li>
-          <li><a class="dropdown-item" href="{% url 'annual_actual_view_family' %}"><i class="fa-solid fa-calendar"></i> Family yearly</a></li>
-          <li><a class="dropdown-item" href="{% url 'trans_view_family' %}"><i class="fa-solid fa-list"></i> Family transactions</a></li>
-          <li><a class="dropdown-item" href="{% url 'view_family_members' %}"><i class="fa-solid fa-people-group"></i> Members</a></li>
-          {% endif %}
           <li><h3 class="dropdown-header px-2 mt-3">Settings</h3></li>
           <li><a class="dropdown-item" href="{% url 'add_account' %}"><i class="fa-solid fa-building-columns"></i> Accounts</a></li>
           <li><a class="dropdown-item" href="{% url 'add_bank' %}"><i class="fa-solid fa-landmark"></i> Banks</a></li>
           <li><a class="dropdown-item" href="{% url 'notifications_view' %}"><i class="fa-regular fa-envelope"></i> Notifications</a></li>
           <li><a class="dropdown-item" href="{% url 'profile_view' %}"><i class="fa-regular fa-user"></i> Profile</a></li>
-          <li><a class="dropdown-item" href="{% url 'family_invite' %}"><i class="fa-solid fa-user-plus"></i> Invite family member</a></li>
-          <li><a class="dropdown-item" href="{% url 'add_family' %}"><i class="fa-solid fa-key"></i> Join a family</a></li>
+          <li><a class="dropdown-item" href="{% url 'add_account' %}#joint"><i class="fa-solid fa-user-group"></i> Joint accounts{% if mn_invites %} <span class="badge bg-info ms-auto">{{ mn_invites }}</span>{% endif %}</a></li>
         </ul>
       </div>
     </div>
     {% endif %}
 
+    {% if mn_family_view %}
+    <div class="mn-family-bar" role="status"><i class="fa-solid fa-user-group" aria-hidden="true"></i> Family view: joint accounts and your shared budget</div>
+    {% endif %}
     <main class="mn-main" id="mnMain">
       {% block content %}{% endblock %}
     </main>

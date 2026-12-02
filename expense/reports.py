@@ -1,7 +1,8 @@
 """Fast annual report calculations shared by personal and family views.
 
-``scope`` is the filter that picks whose data to use, e.g. {'user_id': user} or
-{'family_id': family}. Each function returns exactly what the old per-month,
+``scope`` is a budgetapp.scope.Scope (Personal or Family). Categories are matched
+by name, because transactions on a joint account keep the category of whoever
+categorised them. Each function returns exactly what the old per-month,
 per-category loops returned, using a few grouped queries instead of hundreds.
 """
 from collections import defaultdict
@@ -22,7 +23,7 @@ SIGN = {'income': 1, 'transfer-in': 1, 'transfer-out': -1, 'expense': -1}
 
 
 def _report_categories(scope):
-    return list(categories_table.objects.filter(**scope).exclude(categories_name__in=SPECIAL))
+    return list(scope.categories().exclude(categories_name__in=SPECIAL))
 
 
 def _status(target, actual):
@@ -35,19 +36,21 @@ def _status(target, actual):
 
 def annual_actual(scope, year):
     start, end = date(year, 1, 1), date(year, 12, 31)
-    spent = defaultdict(lambda: 0)            # (category_id, month) -> total
-    for row in (trans.objects.filter(**scope, IO='expense', date__range=(start, end))
-                .annotate(m=ExtractMonth('date')).values('category_id', 'm').annotate(total=Sum('amount'))):
-        spent[(row['category_id'], row['m'])] += row['total'] or 0
-    targets = dict(budget_target.objects.filter(**scope, date__range=(start, end))
-                   .values('category_id').annotate(total=Sum('target')).values_list('category_id', 'total'))
-    special_ids = set(categories_table.objects.filter(**scope, categories_name__in=SPECIAL).values_list('id', flat=True))
+    spent = defaultdict(lambda: 0)            # (category name, month) -> total
+    for row in (trans.objects.filter(scope.tq, IO='expense', date__range=(start, end))
+                .annotate(m=ExtractMonth('date')).values('category_id__categories_name', 'm').annotate(total=Sum('amount'))):
+        spent[(row['category_id__categories_name'], row['m'])] += row['total'] or 0
+    targets = defaultdict(lambda: 0)
+    for row in (budget_target.objects.filter(scope.bq, date__range=(start, end))
+                .values('category_id__categories_name').annotate(total=Sum('target'))):
+        targets[row['category_id__categories_name']] += row['total'] or 0
 
     rows = []
     for category in _report_categories(scope):
-        months = {SHORT[m - 1]: round(spent[(category.id, m)], 2) for m in range(1, 13)}
-        actual = sum(spent[(category.id, m)] for m in range(1, 13))
-        target = targets.get(category.id) or 0
+        name = category.categories_name
+        months = {SHORT[m - 1]: round(spent[(name, m)], 2) for m in range(1, 13)}
+        actual = sum(spent[(name, m)] for m in range(1, 13))
+        target = targets.get(name) or 0
         if actual == 0 and target == 0:
             continue
         status = "-" if category.categories_name == "unassigned" else _status(target, actual)
@@ -55,11 +58,11 @@ def annual_actual(scope, year):
                      'Total_Target': round(target, 2), 'Status': status})
 
     month_totals = defaultdict(lambda: 0)
-    for (cat_id, m), total in spent.items():
-        if cat_id not in special_ids:
+    for (name, m), total in spent.items():
+        if name not in SPECIAL:
             month_totals[m] += total
     actual_total = sum(month_totals.values())
-    target_total = budget_target.objects.filter(**scope, year=year).aggregate(t=Sum('target'))['t'] or 0
+    target_total = budget_target.objects.filter(scope.bq, year=year).aggregate(t=Sum('target'))['t'] or 0
     rows.append({"category": "Total", **{SHORT[m - 1]: round(month_totals[m], 2) for m in range(1, 13)},
                  'Total_Actual': round(actual_total, 2), 'Total_Target': target_total,
                  'Status': _status(target_total, actual_total)})
@@ -67,21 +70,21 @@ def annual_actual(scope, year):
 
 
 def annual_target(scope, year):
-    by_month = defaultdict(lambda: 0)          # (category_id, month name) -> target
-    for row in (budget_target.objects.filter(**scope, year=year)
-                .values('category_id', 'month').annotate(total=Sum('target'))):
-        by_month[(row['category_id'], row['month'])] += row['total'] or 0
-    yearly = dict(budget_target.objects.filter(**scope, year=year)
-                  .values('category_id').annotate(total=Sum('target')).values_list('category_id', 'total'))
+    by_month = defaultdict(lambda: 0)          # (category name, month name) -> target
+    yearly = defaultdict(lambda: 0)
+    for row in (budget_target.objects.filter(scope.bq, year=year)
+                .values('category_id__categories_name', 'month').annotate(total=Sum('target'))):
+        by_month[(row['category_id__categories_name'], row['month'])] += row['total'] or 0
+        yearly[row['category_id__categories_name']] += row['total'] or 0
 
     rows = []
     for category in _report_categories(scope):
-        total = yearly.get(category.id) or 0
+        total = yearly.get(category.categories_name) or 0
         if total == 0:
             continue
         row = {"category": category.categories_name}
         for i, name in enumerate(MONTHS):
-            value = by_month[(category.id, name)]
+            value = by_month[(category.categories_name, name)]
             if value:
                 row[SHORT[i]] = value
         row['Total_Target'] = round(total, 2)
@@ -97,9 +100,10 @@ def annual_target(scope, year):
 
 def balance_by_month(scope, year):
     """Combined Chequing + Saving balance at the end of each month of ``year``."""
-    accounts = list(Accounts.objects.filter(**scope, account_type__in=['Chequing', 'Saving']))
+    accounts = list(scope.accounts().filter(account_type__in=['Chequing', 'Saving']))
     start = date(year, 1, 1)
-    flows = trans.objects.filter(**scope, Accounts_id__in=accounts, IO__in=SIGN.keys())
+    # Everything on these accounts counts, whoever uploaded it.
+    flows = trans.objects.filter(Accounts_id__in=accounts, IO__in=SIGN.keys())
 
     before = defaultdict(lambda: 0)
     for row in flows.filter(date__lt=start).values('Accounts_id', 'IO').annotate(total=Sum('amount')):
@@ -131,10 +135,10 @@ def balance_by_month(scope, year):
 def daily_balance(scope, year, month_no):
     """Combined Chequing + Saving balance for each day of one month (for the monthly chart)."""
     from datetime import timedelta
-    accounts = list(Accounts.objects.filter(**scope, account_type__in=['Chequing', 'Saving']))
+    accounts = list(scope.accounts().filter(account_type__in=['Chequing', 'Saving']))
     first = date(year, month_no, 1)
     last = (date(year + (month_no == 12), month_no % 12 + 1, 1)) - timedelta(days=1)
-    flows = trans.objects.filter(**scope, Accounts_id__in=accounts, IO__in=SIGN.keys())
+    flows = trans.objects.filter(Accounts_id__in=accounts, IO__in=SIGN.keys())
 
     balance = 0
     for row in flows.filter(date__lt=first).values('IO').annotate(total=Sum('amount')):

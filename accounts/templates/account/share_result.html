@@ -1,0 +1,25 @@
+{% extends "layout.html" %}
+{% block title %}Joint account{% endblock %}
+
+{% block content %}
+<div class="mn-auth">
+  <section class="card mn-auth-card">
+    {% if ok %}
+      <div class="mn-empty-icon mx-auto" aria-hidden="true"><i class="fa-solid fa-check"></i></div>
+      <h1>You're in</h1>
+      <p class="mn-sub"><strong>{{ share.account.account_name }}</strong> from {{ share.owner.get_full_name|default:share.owner.username }} is now a joint account. You'll both see its transactions, and you can switch to the <strong>Family</strong> view at the top to plan a shared budget.</p>
+      <form method="post" action="{% url 'set_scope' %}">{% csrf_token %}
+        <input type="hidden" name="scope" value="family">
+        <input type="hidden" name="next" value="{% url 'dashboard_view' %}">
+        <button type="submit" class="btn btn-primary btn-lg w-100 mb-2">Open the Family view</button>
+      </form>
+      <a class="btn btn-outline-secondary w-100" href="{% url 'add_account' %}">See my accounts</a>
+    {% else %}
+      <div class="mn-empty-icon mx-auto" aria-hidden="true"><i class="fa-solid fa-triangle-exclamation"></i></div>
+      <h1>Couldn't accept</h1>
+      <p class="mn-sub">{{ text }}</p>
+      <a class="btn btn-primary btn-lg w-100" href="{% if user.is_authenticated %}{% url 'add_account' %}{% else %}{% url 'loginpage' %}{% endif %}">Continue</a>
+    {% endif %}
+  </section>
+</div>
+{% endblock %}

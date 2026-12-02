@@ -1,5 +1,5 @@
 async function fetchData() {
-  const response = await fetch(window.moneyNutUrl('/accounts/getaccounts'), {
+  const response = await fetch(window.moneyNutUrl('/accounts/getaccounts/?view=1'), {
     method: 'GET',
   });
   const data = await response.json();

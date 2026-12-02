@@ -35,6 +35,7 @@ urlpatterns = [
     path('logout/',views.logout_view, name="logout"),
     path('manifest.webmanifest', views.pwa_manifest, name="pwa_manifest"),
     path('sw.js', views.service_worker, name="service_worker"),
+    path('view/', views.set_scope, name="set_scope"),
     path('trans/',include('trans.urls')),
     path('target/', include('target.urls')),
     path('expense/', include('expense.urls')),

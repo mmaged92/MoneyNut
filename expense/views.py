@@ -15,6 +15,7 @@ from accounts.models import Accounts
 from accounts.views import update_account_balance
 from saving.models import SavingGoal, expectedIncome
 from family.models import familyMemebers
+from budgetapp.scope import get_scope
 
 year_list = list(range(2023,2055))
 
@@ -32,35 +33,35 @@ month_dict_add = {
 
 
 
-def getMonthlyView(user, year, month):
+def getMonthlyView(scope, year, month):
     monthly_view=[]   
     month_no = next(int(n) for n, m in month_dict.items() if m == month)
     d_s = datetime(year,month_no,1)
     d_e = d_s + relativedelta(months=1) - timedelta(days=1)
 
-    categories = categories_table.objects.filter(user_id=user).exclude(categories_name__in=['credit card payment', 'refund or cashback','transfer','income'])
+    categories = scope.categories().exclude(categories_name__in=['credit card payment', 'refund or cashback','transfer','income'])
     
     days_month = d_e.day
     for category in categories:
         
-        category_spent_total = category_spent_sum(user,category,d_s,d_e)
+        category_spent_total = category_spent_sum(scope,category,d_s,d_e)
             
-        category_target_total = category_target_sum(user,category,d_s,d_e)
+        category_target_total = category_target_sum(scope,category,d_s,d_e)
         if category.categories_name == 'unassigned':
             Remianing = 0
         else:
             Remianing = category_target_total - category_spent_total
         
-        status = budget_status(user,category,d_s,d_e, days_month)
+        status = budget_status(scope,category,d_s,d_e, days_month)
         if category_spent_total == 0 and category_target_total == 0:
             continue
         monthly_view.append({'category': category.categories_name,'Total_spent': category_spent_total , "Total_Target": category_target_total, "Remianing": round(Remianing,2), "Status": status})
 
-    Total_month_spent = category_spent_sum(user,None,d_s,d_e)
+    Total_month_spent = category_spent_sum(scope,None,d_s,d_e)
     
-    Total_month_target = category_target_sum(user,None,d_s,d_e)
+    Total_month_target = category_target_sum(scope,None,d_s,d_e)
     
-    month_status = budget_status(user,None,d_s,d_e, days_month)
+    month_status = budget_status(scope,None,d_s,d_e, days_month)
     
 
     Total_ramaining = Total_month_target-Total_month_spent
@@ -68,13 +69,13 @@ def getMonthlyView(user, year, month):
     monthly_view.append({'category': "Monthly Total",'Total_spent': Total_month_spent , "Total_Target": Total_month_target, "Remianing": round(Total_ramaining,2), "Status": month_status})
     return monthly_view
 
-def category_spent_sum(user,category,d_s,d_e):
+def category_spent_sum(scope,category,d_s,d_e):
     if category == None:
-        category_spent_total = trans.objects.aggregate(total=Sum('amount', filter=Q(user_id=user,
+        category_spent_total = trans.objects.aggregate(total=Sum('amount', filter=Q(scope.tq, 
                                                                                IO='expense', 
                                                                              date__range=(d_s,d_e)) & ~Q(category_id__categories_name__in=['credit card payment', 'refund or cashback','transfer','income'])))['total'] or 0  
     else:
-        category_spent_total = trans.objects.aggregate(total=Sum('amount', filter=Q(user_id=user, IO='expense', category_id=category, date__range=(d_s, d_e))))['total']    
+        category_spent_total = trans.objects.aggregate(total=Sum('amount', filter=Q(scope.tq, IO='expense', category_id__categories_name=category.categories_name, date__range=(d_s, d_e))))['total']    
     
     if category_spent_total == None:
         category_spent_total = 0
@@ -83,14 +84,14 @@ def category_spent_sum(user,category,d_s,d_e):
     
     return round(category_spent_total,2)
 
-def category_main_spent_sum(user,category,d_s,d_e):
+def category_main_spent_sum(scope,category,d_s,d_e):
     if category == None:
-        category_spent_total = trans.objects.aggregate(total=Sum('amount', filter=Q(user_id=user,
+        category_spent_total = trans.objects.aggregate(total=Sum('amount', filter=Q(scope.tq, 
                                                                                IO='expense', 
                                                                              date__range=(d_s,d_e)) & ~Q(category_id__categories_name__in=['credit card payment', 'refund or cashback','transfer','income'])))['total'] or 0  
        
     else:
-        category_spent_total = trans.objects.aggregate(total=Sum('amount', filter=Q(user_id=user, IO='expense', main_category_id=category, date__range=(d_s, d_e))))['total']    
+        category_spent_total = trans.objects.aggregate(total=Sum('amount', filter=Q(scope.tq, IO='expense', main_category_id__category_name=category.category_name, date__range=(d_s, d_e))))['total']    
     if category_spent_total == None:
         category_spent_total = 0
     else:
@@ -98,13 +99,13 @@ def category_main_spent_sum(user,category,d_s,d_e):
     
     return round(category_spent_total,2)
 
-def spent_day_sum(user,date):
+def spent_day_sum(scope,date):
     # if category == 'Overall':
    
-    category_spent_total = trans.objects.aggregate(total=Sum('amount', filter=Q(user_id=user, IO='expense', date=date)))['total'] or 0
+    category_spent_total = trans.objects.aggregate(total=Sum('amount', filter=Q(scope.tq, IO='expense', date=date)))['total'] or 0
     # else:
-    #     category = categories_table.objects.get(user_id=user,categories_name=category)
-    #     category_spent_total = trans.objects.aggregate(total=Sum('amount', filter=Q(user_id=user, IO='expense', category_id=category, date=date)))['total']    
+    #     category = categories_table.objects.get(user_id=scope,categories_name=category)
+    #     category_spent_total = trans.objects.aggregate(total=Sum('amount', filter=Q(user_id=scope, IO='expense', category_id=category, date=date)))['total']    
     # if category_spent_total == None:
     #      category_spent_total = 0
     # else:
@@ -112,12 +113,12 @@ def spent_day_sum(user,date):
     
     return round(category_spent_total,2)    
 
-def category_target_sum(user,category,d_s,d_e):
+def category_target_sum(scope,category,d_s,d_e):
     category_target_total = 0
     if category == None:
-        category_target_total = budget_target.objects.aggregate(total=Sum('target', filter=Q(user_id=user,date__range=(d_s,d_e))))['total']
+        category_target_total = budget_target.objects.aggregate(total=Sum('target', filter=Q(scope.bq, date__range=(d_s,d_e))))['total']
     else:    
-        category_target_total = budget_target.objects.aggregate(total=Sum('target', filter=Q(user_id=user, category_id=category,date__range=(d_s,d_e))))['total']
+        category_target_total = budget_target.objects.aggregate(total=Sum('target', filter=Q(scope.bq, category_id__categories_name=category.categories_name,date__range=(d_s,d_e))))['total']
         
     if category_target_total == None:
         category_target_total = 0
@@ -125,19 +126,19 @@ def category_target_sum(user,category,d_s,d_e):
     return round(category_target_total,2)
 
 
-def budget_status(user,category,d_s,d_e, days_month):
+def budget_status(scope,category,d_s,d_e, days_month):
     if category == None:
-        category = categories_table.objects.filter(user_id=user).exclude(categories_name__in=['credit card payment', 'refund or cashback','transfer','income'])
-        spent_total =  category_spent_sum(user,None,d_s,d_e)
-        target_total =  category_target_sum(user,None,d_s,d_e)
+        category = scope.categories().exclude(categories_name__in=['credit card payment', 'refund or cashback','transfer','income'])
+        spent_total =  category_spent_sum(scope,None,d_s,d_e)
+        target_total =  category_target_sum(scope,None,d_s,d_e)
         category = ""
         if spent_total == None:
             spent_total = 0
         if target_total == None:
             target_total = 0
             
-        target_No_FF_total =  budget_target.objects.aggregate(total=Sum('target', filter=Q(user_id=user,category_id__Fixed_fees=False,date__range=(d_s,d_e))))['total'] or 0
-        spent_FF_total = trans.objects.aggregate(total=Sum('amount', filter=Q(user_id=user,category_id__Fixed_fees=False, IO='expense', date__range=(d_s, d_e))))['total'] or 0
+        target_No_FF_total =  budget_target.objects.aggregate(total=Sum('target', filter=Q(scope.bq, category_id__Fixed_fees=False,date__range=(d_s,d_e))))['total'] or 0
+        spent_FF_total = trans.objects.aggregate(total=Sum('amount', filter=Q(scope.tq, category_id__Fixed_fees=False, IO='expense', date__range=(d_s, d_e))))['total'] or 0
 
         if datetime.today() <= d_e:
             days = datetime.today().day 
@@ -154,8 +155,8 @@ def budget_status(user,category,d_s,d_e, days_month):
                 status = 'Over Spending'
 
     else:
-        spent_total =  category_spent_sum(user,category,d_s,d_e)
-        target_total = category_target_sum(user,category,d_s,d_e)
+        spent_total =  category_spent_sum(scope,category,d_s,d_e)
+        target_total = category_target_sum(scope,category,d_s,d_e)
         category= category.categories_name
         if spent_total == None:
             spent_total = 0
@@ -180,45 +181,52 @@ def budget_status(user,category,d_s,d_e, days_month):
 
     return status
 
-def category_spent_pichart(user, year, month):
+def category_spent_pichart(scope, year, month):
     category_spent=[]   
     month_no = next(int(n) for n, m in month_dict.items() if m == month)
     d_s = datetime(year,month_no,1)
     d_e = d_s + relativedelta(months=1) - timedelta(days=1)
-    categories = main_category.objects.filter(user_id=user).exclude(category_name__in=['income','transfer','credit card payment','cashback'])
-    Total_month_spent = category_main_spent_sum(user,None,d_s,d_e)
+    categories = scope.main_categories().exclude(category_name__in=['income','transfer','credit card payment','cashback'])
+    Total_month_spent = category_main_spent_sum(scope,None,d_s,d_e)
     
     if Total_month_spent == 0:
         return []
     
     for category in categories:   
-        category_month_spent_total = round(category_main_spent_sum(user,category,d_s,d_e)*100/Total_month_spent,2)
+        category_month_spent_total = round(category_main_spent_sum(scope,category,d_s,d_e)*100/Total_month_spent,2)
         category_spent.append({'y': category_month_spent_total, 'name': category.category_name})
     return category_spent
 
-def category_pent_bar(user, year, month):
+def category_pent_bar(scope, year, month):
     category_spent=[]   
     month_no = next(int(n) for n, m in month_dict.items() if m == month)
     d_s = datetime(year,month_no,1)
     d_e = d_s + relativedelta(months=1) - timedelta(days=1)
-    categories = main_category.objects.filter(user_id=user).exclude(category_name__in=['income','transfer','credit card payment','cashback'])
-    Total_month_spent = category_main_spent_sum(user,None,d_s,d_e)
+    categories = scope.main_categories().exclude(category_name__in=['income','transfer','credit card payment','cashback'])
+    Total_month_spent = category_main_spent_sum(scope,None,d_s,d_e)
     
     if Total_month_spent == 0:
         return []
     for category in categories:   
-        category_month_spent_total = round(category_main_spent_sum(user,category,d_s,d_e),2)
+        category_month_spent_total = round(category_main_spent_sum(scope,category,d_s,d_e),2)
         category_spent.append({'label': category.category_name,'y': category_month_spent_total })
     return category_spent 
     
-def category_spent_bar_daily(user, year, month, kind=None, ident=None):
+def category_spent_bar_daily(scope, year, month, kind=None, ident=None):
     """Spending per day of the month; all spending, or one group/category."""
     first = date(year, month_list.index(month) + 1, 1)
     last = first + relativedelta(months=1) - timedelta(days=1)
-    qs = trans.objects.filter(user_id=user, IO='expense', date__range=(first, last))
+    qs = trans.objects.filter(scope.tq, IO='expense', date__range=(first, last))
     if kind in ('group', 'category'):
         field = 'category_id' if kind == 'category' else 'main_category_id'
-        qs = qs.filter(**{f"{field}__isnull": True}) if not ident else qs.filter(**{field: ident})
+        if not ident:
+            qs = qs.filter(**{f"{field}__isnull": True})
+        elif kind == 'category':
+            name = scope.categories().filter(id=ident).values_list('categories_name', flat=True).first()
+            qs = qs.filter(category_id__categories_name=name)
+        else:
+            name = scope.main_categories().filter(id=ident).values_list('category_name', flat=True).first()
+            qs = qs.filter(main_category_id__category_name=name)
     per_day = {r['date']: r['total'] for r in qs.values('date').annotate(total=Sum('amount'))}
     out, day = [], first
     while day <= last:
@@ -227,139 +235,139 @@ def category_spent_bar_daily(user, year, month, kind=None, ident=None):
     return out
 
 
-def income_calc(user,d_s,d_e):
-    income = trans.objects.aggregate(total=Sum('amount', filter=Q(user_id=user, IO='income' ,date__range=(d_s, d_e))))['total'] or 0
-    transfer_in = trans.objects.aggregate(total=Sum('amount', filter=Q(user_id=user, IO='transfer-in' ,date__range=(d_s, d_e))))['total'] or 0
-    transfer_out = trans.objects.aggregate(total=Sum('amount', filter=Q(user_id=user, IO='transfer-out' ,date__range=(d_s, d_e))))['total'] or 0
+def income_calc(scope,d_s,d_e):
+    income = trans.objects.aggregate(total=Sum('amount', filter=Q(scope.tq, IO='income' ,date__range=(d_s, d_e))))['total'] or 0
+    transfer_in = trans.objects.aggregate(total=Sum('amount', filter=Q(scope.tq, IO='transfer-in' ,date__range=(d_s, d_e))))['total'] or 0
+    transfer_out = trans.objects.aggregate(total=Sum('amount', filter=Q(scope.tq, IO='transfer-out' ,date__range=(d_s, d_e))))['total'] or 0
     income = income + transfer_in - transfer_out
     return income
 
-def target_saving_calc(user,d_s,d_e):
-    return SavingTarget.objects.aggregate(total=Sum('Saving_target',filter=Q(user_id=user, date__range=(d_s, d_e))))['total']
+def target_saving_calc(scope,d_s,d_e):
+    return SavingTarget.objects.aggregate(total=Sum('Saving_target',filter=Q(scope.sq, date__range=(d_s, d_e))))['total']
 
-def spentVstargetCalc(user, year, month):
+def spentVstargetCalc(scope, year, month):
     month_no = next(int(n) for n, m in month_dict.items() if m == month)
     d_s = datetime(year,month_no,1)
     d_e = d_s + relativedelta(months=1) - timedelta(days=1)
-    target = category_target_sum(user,None,d_s,d_e)
-    actual_spent = category_spent_sum(user,None,d_s,d_e)
+    target = category_target_sum(scope,None,d_s,d_e)
+    actual_spent = category_spent_sum(scope,None,d_s,d_e)
     
     return [{"y": target, "label":"Target"} , {"y": actual_spent, "label":"Actual Spent" }]
 
 
-def incomeVsspentCalc(user, year, month):
+def incomeVsspentCalc(scope, year, month):
     month_no = next(int(n) for n, m in month_dict.items() if m == month)
     d_s = datetime(year,month_no,1)
     d_e = d_s + relativedelta(months=1) - timedelta(days=1)
-    income = income_calc(user,d_s,d_e)
-    actual_spent = category_spent_sum(user,None,d_s,d_e)
+    income = income_calc(scope,d_s,d_e)
+    actual_spent = category_spent_sum(scope,None,d_s,d_e)
     return [{"y": income, "label":"Income"} , {"y": actual_spent, "label":"Actual Spent" }]
 
 
-def savingVstargetCalc(user, year, month):
+def savingVstargetCalc(scope, year, month):
     month_no = next(int(n) for n, m in month_dict.items() if m == month)
     d_s = datetime(year,month_no,1)
     d_e = d_s + relativedelta(months=1) - timedelta(days=1)
-    income = income_calc(user,d_s,d_e)
-    actual_spent = category_spent_sum(user,None,d_s,d_e)
+    income = income_calc(scope,d_s,d_e)
+    actual_spent = category_spent_sum(scope,None,d_s,d_e)
     actual_saving = income - actual_spent
     if actual_saving <0:
         actual_saving = 0
-    target_saving = target_saving_calc(user,d_s,d_e)
+    target_saving = target_saving_calc(scope,d_s,d_e)
     return [{"y": target_saving, "label":"Target"} , {"y": actual_saving, "label":"Actual Saving" }]
 
-def get_target_calc(user, year, month):
-    return reports.annual_target({'user_id': user}, year)
+def get_target_calc(scope, year, month):
+    return reports.annual_target(scope, year)
 
 
-def get_actual_calc(user, year, month):
-    return reports.annual_actual({'user_id': user}, year)
+def get_actual_calc(scope, year, month):
+    return reports.annual_actual(scope, year)
 
 
-def annual_spentCalc(user, year, month):
+def annual_spentCalc(scope, year, month):
     actual_list = []
     for month_no in range(1,13):
         d_s = datetime(year,month_no,1)
         d_e = d_s + relativedelta(months=1) - timedelta(days=1)
         month_title = month_dict_add[month_no]
-        actual_spent = category_spent_sum(user,None,d_s,d_e)
+        actual_spent = category_spent_sum(scope,None,d_s,d_e)
         actual_list.append({"label": month_title, "y":actual_spent})
     return actual_list
 
 
-def annual_targetCalc(user, year, month):
+def annual_targetCalc(scope, year, month):
     target_list = []
     for month_no in range(1,13):
         month = month_dict[month_no]
         month_title = month_dict_add[month_no]
         d_s = datetime(year,month_no,1)
         d_e = d_s + relativedelta(months=1) - timedelta(days=1)
-        target = category_target_sum(user,None,d_s,d_e)
+        target = category_target_sum(scope,None,d_s,d_e)
         target_list.append({"label": month_title, "y":target})
     return target_list  
 
-def annual_incomeCalc(user, year, month):
+def annual_incomeCalc(scope, year, month):
     income_list = []
     for month_no in range(1,13):
         d_s = datetime(year,month_no,1)
         d_e = d_s + relativedelta(months=1) - timedelta(days=1)
         month_title = month_dict_add[month_no]
-        income = income_calc(user,d_s,d_e)
+        income = income_calc(scope,d_s,d_e)
         income_list.append({"label":month_title, "y": income} )
     return income_list
 
-def annual_saving_targetCalc(user, year, month):
+def annual_saving_targetCalc(scope, year, month):
     saving_target_list = []
     for month_no in range(1,13):
         d_s = datetime(year,month_no,1)
         d_e = d_s + relativedelta(months=1) - timedelta(days=1)
         month_title = month_dict_add[month_no]
-        target_saving = target_saving_calc(user,d_s,d_e)
+        target_saving = target_saving_calc(scope,d_s,d_e)
         saving_target_list.append({"label":month_title, "y": target_saving} )       
     return saving_target_list
 
-def annual_savingCalc(user, year, month):
+def annual_savingCalc(scope, year, month):
     saving_list = []
     for month_no in range(1,13):
         d_s = datetime(year,month_no,1)
         d_e = d_s + relativedelta(months=1) - timedelta(days=1)
         month_title = month_dict_add[month_no]
-        income = income_calc(user,d_s,d_e) or 0
-        actual_spent = category_spent_sum(user,None,d_s,d_e) or 0 
+        income = income_calc(scope,d_s,d_e) or 0
+        actual_spent = category_spent_sum(scope,None,d_s,d_e) or 0 
         actual_saving = income - actual_spent
         if actual_saving <0:
             actual_saving = 0
         saving_list.append({"label": month_title, "y": actual_saving} )    
     return saving_list
 
-def monthly_balance_tracker(user, year, month):
-    return reports.balance_by_month({'user_id': user}, year)
+def monthly_balance_tracker(scope, year, month):
+    return reports.balance_by_month(scope, year)
 
 
-def annual_balance_trackCalc(user, year, month):
+def annual_balance_trackCalc(scope, year, month):
 
     account__balance_list = []
-    balances = monthly_balance_tracker(user, year, month)
+    balances = monthly_balance_tracker(scope, year, month)
     month_no = 1
     for month_no in range(1,13):
         month_title = month_dict_add[month_no]
         accounts_balance = balances[month_no-1][month_title]
         # if month_no == 1:
         #     d_s = datetime(year,1,1)
-        #     accounts = Accounts.objects.filter(user_id=user, account_type__in = ['Chequing','Saving'])
+        #     accounts = Accounts.objects.filter(user_id=scope, account_type__in = ['Chequing','Saving'])
         #     balance = 0
         #     for account in accounts:  
                 
-        #         income = trans.objects.aggregate(total=Sum('amount', filter=Q(user_id=user, Accounts_id =account, IO ='income',
+        #         income = trans.objects.aggregate(total=Sum('amount', filter=Q(user_id=scope, Accounts_id =account, IO ='income',
         #                                                                             date__lt=d_s)))['total'] or 0
-        #         transfer_in = trans.objects.aggregate(total=Sum('amount', filter=Q(user_id=user, Accounts_id =account,
+        #         transfer_in = trans.objects.aggregate(total=Sum('amount', filter=Q(user_id=scope, Accounts_id =account,
         #                                                                                 IO='transfer-in', 
         #                                                                                 date__lt=d_s)))['total'] or 0
-        #         transfer_out = trans.objects.aggregate(total=Sum('amount', filter=Q(user_id=user, Accounts_id =account,
+        #         transfer_out = trans.objects.aggregate(total=Sum('amount', filter=Q(user_id=scope, Accounts_id =account,
         #                                                                                     IO='transfer-out',
         #                                                                                     date__lt=d_s)))['total'] or 0
                 
-        #         expense = trans.objects.aggregate(total=Sum('amount', filter=Q(user_id=user, Accounts_id =account,
+        #         expense = trans.objects.aggregate(total=Sum('amount', filter=Q(user_id=scope, Accounts_id =account,
         #                                                                             IO='expense', 
         #                                                                             date__lt=d_s)))['total'] or 0
         #         balance = balance + income + transfer_in - transfer_out - expense 
@@ -390,28 +398,28 @@ def annual_balance_trackCalc(user, year, month):
      
     return account__balance_list
 
-def monthly_balance_trackCalc(user, year, month):
-    return reports.daily_balance({'user_id': user}, year, month_list.index(month) + 1)
+def monthly_balance_trackCalc(scope, year, month):
+    return reports.daily_balance(scope, year, month_list.index(month) + 1)
 
 
-def total_spent_calc(user,year,month_no):
+def total_spent_calc(scope,year,month_no):
     d_s = datetime(year,month_no,1)  
     d_e = d_s + relativedelta(months=1) - timedelta(days=1)
-    expense = trans.objects.aggregate(total=Sum('amount', filter=Q(user_id=user,
+    expense = trans.objects.aggregate(total=Sum('amount', filter=Q(scope.tq, 
                                                                                IO='expense', 
                                                                              date__range=(d_s,d_e)) & ~Q(category_id__categories_name__in=['credit card payment', 'refund or cashback','transfer','income'])))['total'] or 0
     sympol = "$"  
     return f"{expense:,.2f}{sympol}"
 
-def current_balance_calc_dashboard(user):
-    total_accounts_balance = update_account_balance(user)
+def current_balance_calc_dashboard(scope):
+    total_accounts_balance = update_account_balance(scope)
     sympol = "$"  
     return f"{total_accounts_balance:,.2f}{sympol}"
 
-def fixed_fees_remaining_calc(user,year, month_no):
+def fixed_fees_remaining_calc(scope,year, month_no):
     d_s = datetime(year,month_no,1)  
     d_e = d_s + relativedelta(months=1) - timedelta(days=1)
-    categories = categories_table.objects.filter(user_id=user, Fixed_fees=True)
+    categories = scope.categories().filter(Fixed_fees=True)
     date_today = datetime.today() 
     year = date_today.year
     month = date_today.month
@@ -419,30 +427,30 @@ def fixed_fees_remaining_calc(user,year, month_no):
     date_today = datetime(year,month,day) 
     fixed_fees_remaining = 0
     for category in categories:
-        category_spent_total = trans.objects.aggregate(total=Sum('amount', filter=Q(user_id=user, date__range=(d_s, d_e),category_id=category)))['total'] or 0
-        # category_target = budget_target.objects.aggregate(total=Sum('target',filter=Q(user_id=user,category_id=category,date__range=(d_s, d_e))))['total'] or 0 
+        category_spent_total = trans.objects.aggregate(total=Sum('amount', filter=Q(scope.tq, date__range=(d_s, d_e),category_id__categories_name=category.categories_name)))['total'] or 0
+        # category_target = budget_target.objects.aggregate(total=Sum('target',filter=Q(user_id=scope,category_id=category,date__range=(d_s, d_e))))['total'] or 0 
         if date_today < d_e or category_spent_total== 0:
-            fixed_fees_remaining +=budget_target.objects.aggregate(total=Sum('target',filter=Q(user_id=user,category_id=category,date__range=(date_today, d_e))))['total'] or 0 
+            fixed_fees_remaining +=budget_target.objects.aggregate(total=Sum('target',filter=Q(scope.bq, category_id__categories_name=category.categories_name,date__range=(date_today, d_e))))['total'] or 0 
     sympol = "$"  
     return f"{fixed_fees_remaining:,.2f}{sympol}"
 
 
-def this_month_status_calc(user,year,month_no):
+def this_month_status_calc(scope,year,month_no):
     
     d_s = datetime(year,month_no,1)  
     d_e = d_s +relativedelta(months=1) - timedelta(days=1)
     month = month_dict[month_no]
     days_month = d_e.day
     
-    status = budget_status(user,None,d_s,d_e, days_month)
+    status = budget_status(scope,None,d_s,d_e, days_month)
     
     return status
 
-def spent_trend(user, date):
+def spent_trend(scope, date):
     """Cumulative spending for each day of this month (one query)."""
     first = date.replace(day=1)
     last = first + relativedelta(months=1) - timedelta(days=1)
-    qs = (trans.objects.filter(user_id=user, IO='expense', date__range=(first, last))
+    qs = (trans.objects.filter(scope.tq, IO='expense', date__range=(first, last))
           .exclude(category_id__categories_name__in=['credit card payment', 'refund or cashback', 'transfer', 'income']))
     per_day = {r['date']: r['total'] for r in qs.values('date').annotate(total=Sum('amount'))}
     spent_list, running, day = [], 0, first
@@ -453,7 +461,7 @@ def spent_trend(user, date):
     return spent_list
 
 
-def this_month_spent_percentage_calc(user,date):
+def this_month_spent_percentage_calc(scope,date):
     
     category_spent=[]   
 
@@ -462,19 +470,19 @@ def this_month_spent_percentage_calc(user,date):
     d_s = datetime(year,month,1)
     d_e = d_s + relativedelta(months=1) - timedelta(days=1)
     
-    categories = main_category.objects.filter(user_id=user).exclude(category_name__in=['income','transfer','credit card payment','cashback'])
-    Total_month_spent = category_main_spent_sum(user,None,d_s,d_e)
+    categories = scope.main_categories().exclude(category_name__in=['income','transfer','credit card payment','cashback'])
+    Total_month_spent = category_main_spent_sum(scope,None,d_s,d_e)
     
     if Total_month_spent == 0:
         return []
     
     for category in categories:   
-        category_month_spent_total = round(category_main_spent_sum(user,category,d_s,d_e)*100/Total_month_spent,2)
+        category_month_spent_total = round(category_main_spent_sum(scope,category,d_s,d_e)*100/Total_month_spent,2)
         category_spent.append({'y': category_month_spent_total, 'label': category.category_name})
         
     return category_spent
 
-def this_month_spent_sub_category_calc(user,date):
+def this_month_spent_sub_category_calc(scope,date):
     
     category_spent=[]   
 
@@ -483,35 +491,35 @@ def this_month_spent_sub_category_calc(user,date):
     d_s = datetime(year,month,1)
     d_e = d_s + relativedelta(months=1) - timedelta(days=1)
     
-    categories = categories_table.objects.filter(user_id=user).exclude(categories_name__in=['credit card payment', 'refund or cashback','transfer','income','unassigned'])  
-    Total_month_spent = category_spent_sum(user,None,d_s,d_e)
+    categories = scope.categories().exclude(categories_name__in=['credit card payment', 'refund or cashback','transfer','income','unassigned'])  
+    Total_month_spent = category_spent_sum(scope,None,d_s,d_e)
     
     if Total_month_spent == 0:
         return []
     
     for category in categories:   
-        category_month_spent_total = round(category_spent_sum(user,category,d_s,d_e),2)
-        category_month_target_total = round(category_target_sum(user,category,d_s,d_e),2)
+        category_month_spent_total = round(category_spent_sum(scope,category,d_s,d_e),2)
+        category_month_target_total = round(category_target_sum(scope,category,d_s,d_e),2)
         if category_month_spent_total ==0 and category_month_target_total ==0:
             continue
         category_spent.append({'y': category_month_spent_total, 'label': category.categories_name})
         
     return category_spent
 
-def this_month_trans_calc(user,date):
+def this_month_trans_calc(scope,date):
     Trans_list=[]   
     year = date.year
     month = date.month
     d_s = datetime(year,month,1)
     d_e = d_s + relativedelta(months=1) - timedelta(days=1)   
     
-    Transactions = trans.objects.filter(user_id=user,date__range=(d_s,d_e))
+    Transactions = trans.objects.filter(scope.tq, date__range=(d_s,d_e))
     for transaction in Transactions:
         Trans_list.append({"Date":transaction.date,"Description":transaction.description,"Amount":transaction.amount
                             ,"Category":transaction.category_id.categories_name,"In/Out":transaction.IO})   
     return Trans_list
 
-def this_month_target_calc(user,data_input):
+def this_month_target_calc(scope,data_input):
     category_target=[]   
 
     year = data_input.year
@@ -519,11 +527,11 @@ def this_month_target_calc(user,data_input):
     d_s = datetime(year,month,1)
     d_e = d_s + relativedelta(months=1) - timedelta(days=1)
     
-    categories = categories_table.objects.filter(user_id=user).exclude(categories_name__in=['credit card payment', 'refund or cashback','transfer','income','refund or cashback','transfer','income','unassigned'])    
+    categories = scope.categories().exclude(categories_name__in=['credit card payment', 'refund or cashback','transfer','income','refund or cashback','transfer','income','unassigned'])    
     
     for category in categories:   
-        category_month_spent_total = round(category_spent_sum(user,category,d_s,d_e),2)
-        category_month_target_total = round(category_target_sum(user,category,d_s,d_e),2)
+        category_month_spent_total = round(category_spent_sum(scope,category,d_s,d_e),2)
+        category_month_target_total = round(category_target_sum(scope,category,d_s,d_e),2)
         remaining = category_month_target_total - category_month_spent_total
         if remaining < 0:
             remaining = 0
@@ -576,13 +584,13 @@ def monthly_view(request):
     return render(request, 'expense/monthly.html',  context)
 
 
-def Expected_income_calc(user, year, month):
+def Expected_income_calc(scope, year, month):
     Expected_income_list =[]      
     for month_no in range(1,13):
         d_s = datetime(year,month_no,1)
         d_e = d_s + relativedelta(months=1) - timedelta(days=1) 
         month_title = month_dict_add[month_no]
-        Expected_income = expectedIncome.objects.aggregate(total=Sum('Expected_income', filter=Q(user_id=user,date__range=(d_s,d_e))))['total'] or 0
+        Expected_income = expectedIncome.objects.aggregate(total=Sum('Expected_income', filter=Q(scope.sq, date__range=(d_s,d_e))))['total'] or 0
         
         Expected_income_list.append({"label": month_title, "y": round(Expected_income,2)} )    
      
@@ -590,14 +598,14 @@ def Expected_income_calc(user, year, month):
     
 
 
-def Expected_Saving_calc(user, year, month):
+def Expected_Saving_calc(scope, year, month):
     Expected_saving_list =[]   
     for month_no in range(1,13):
         d_s = datetime(year,month_no,1)
         d_e = d_s + relativedelta(months=1) - timedelta(days=1) 
         month_title = month_dict_add[month_no]
-        target = category_target_sum(user,None,d_s,d_e)
-        Expected_income = expectedIncome.objects.aggregate(total=Sum('Expected_income', filter=Q(user_id=user,date__range=(d_s,d_e))))['total'] or 0
+        target = category_target_sum(scope,None,d_s,d_e)
+        Expected_income = expectedIncome.objects.aggregate(total=Sum('Expected_income', filter=Q(scope.sq, date__range=(d_s,d_e))))['total'] or 0
         Expected_saving = Expected_income - target
         if Expected_saving <0:
             Expected_saving = 0
@@ -609,15 +617,15 @@ def Expected_Saving_calc(user, year, month):
 
 @login_required
 def monthly_get(request):    
-    return JsonResponse(getMonthlyView(request.user, *selected_period(request)), safe=False)
+    return JsonResponse(getMonthlyView(get_scope(request), *selected_period(request)), safe=False)
 
 @login_required
 def category_spent(request):    
-    return JsonResponse(category_spent_pichart(request.user, *selected_period(request)), safe=False)
+    return JsonResponse(category_spent_pichart(get_scope(request), *selected_period(request)), safe=False)
 
 @login_required
 def category_spent_amounts(request):    
-    return JsonResponse(category_pent_bar(request.user, *selected_period(request)), safe=False)
+    return JsonResponse(category_pent_bar(get_scope(request), *selected_period(request)), safe=False)
 
 @login_required
 def category_spent_daily(request):
@@ -625,7 +633,7 @@ def category_spent_daily(request):
         ident = int(request.GET.get('id') or 0)
     except ValueError:
         ident = 0
-    return JsonResponse(category_spent_bar_daily(request.user, *selected_period(request),
+    return JsonResponse(category_spent_bar_daily(get_scope(request), *selected_period(request),
                                                  request.GET.get('kind'), ident), safe=False)
       
 @login_required
@@ -657,7 +665,7 @@ def annual_target_view(request):
 
 @login_required
 def annual_get_target(request):
-    return JsonResponse(get_target_calc(request.user, *selected_period(request)), safe=False)
+    return JsonResponse(get_target_calc(get_scope(request), *selected_period(request)), safe=False)
 
 @login_required
 def category_get_view(request):
@@ -673,17 +681,17 @@ def category_get_view(request):
 
 @login_required
 def spentvstarget(request):
-    return JsonResponse(spentVstargetCalc(request.user, *selected_period(request)), safe=False)
+    return JsonResponse(spentVstargetCalc(get_scope(request), *selected_period(request)), safe=False)
     
     
 @login_required
 def incomevsspent(request):
-    return JsonResponse(incomeVsspentCalc(request.user, *selected_period(request)), safe=False)
+    return JsonResponse(incomeVsspentCalc(get_scope(request), *selected_period(request)), safe=False)
     
     
 @login_required
 def savingvstarget(request):
-    return JsonResponse(savingVstargetCalc(request.user, *selected_period(request)), safe=False)
+    return JsonResponse(savingVstargetCalc(get_scope(request), *selected_period(request)), safe=False)
 
 @login_required
 def annual_actual_view(request):
@@ -714,36 +722,36 @@ def annual_actual_view(request):
 
 @login_required
 def annual_get_actual(request):
-    return JsonResponse(get_actual_calc(request.user, *selected_period(request)), safe=False)
+    return JsonResponse(get_actual_calc(get_scope(request), *selected_period(request)), safe=False)
 
 @login_required
 def annual_spent(request):
-    return JsonResponse(annual_spentCalc(request.user, *selected_period(request)), safe=False)
+    return JsonResponse(annual_spentCalc(get_scope(request), *selected_period(request)), safe=False)
     
     
 @login_required
 def annual_target(request):
-    return JsonResponse(annual_targetCalc(request.user, *selected_period(request)), safe=False)
+    return JsonResponse(annual_targetCalc(get_scope(request), *selected_period(request)), safe=False)
     
     
 @login_required
 def annual_income(request):
-    return JsonResponse(annual_incomeCalc(request.user, *selected_period(request)), safe=False)
+    return JsonResponse(annual_incomeCalc(get_scope(request), *selected_period(request)), safe=False)
 
 @login_required
 def annual_saving_target(request):
-    return JsonResponse(annual_saving_targetCalc(request.user, *selected_period(request)), safe=False)
+    return JsonResponse(annual_saving_targetCalc(get_scope(request), *selected_period(request)), safe=False)
 
 @login_required
 def annual_saving(request):
-    return JsonResponse(annual_savingCalc(request.user, *selected_period(request)), safe=False)
+    return JsonResponse(annual_savingCalc(get_scope(request), *selected_period(request)), safe=False)
 
 @login_required
 def balance_track_annual(request):
-    return JsonResponse(annual_balance_trackCalc(request.user, *selected_period(request)), safe=False)
+    return JsonResponse(annual_balance_trackCalc(get_scope(request), *selected_period(request)), safe=False)
 @login_required
 def balance_track_monthly(request):
-    return JsonResponse(monthly_balance_trackCalc(request.user, *selected_period(request)), safe=False)
+    return JsonResponse(monthly_balance_trackCalc(get_scope(request), *selected_period(request)), safe=False)
 
 def setup_steps(user):
     """Getting-started checklist; empty once everything is done or the user closed it."""
@@ -765,6 +773,7 @@ def setup_steps(user):
 @login_required
 def dashboard_view(request):
     user=request.user
+    scope = get_scope(request)
     month_no = date.today().month
     month= month_dict[month_no]
     user_name = request.user.first_name
@@ -779,10 +788,10 @@ def dashboard_view(request):
         "displayDate":displayDate,
         "month":month,
         "isfamily": isfamily,
-        "needs_review": trans.objects.filter(user_id=user, needs_review=True).count(),
-        "setup_steps": setup_steps(user),
-        "bills_week": insights.upcoming_bills(user, days=7),
-        "unusual": trans.objects.filter(user_id=user, alert_level='warn', alert_cleared=False).count(),
+        "needs_review": scope.transactions().filter(needs_review=True).count(),
+        "setup_steps": [] if scope.is_family else setup_steps(user),
+        "bills_week": insights.upcoming_bills(scope, days=7),
+        "unusual": scope.transactions().filter(alert_level='warn', alert_cleared=False).count(),
         "prev_month": month_dict[12 if month_no == 1 else month_no - 1],
         "prev_year": today_date.year - 1 if month_no == 1 else today_date.year,
     }
@@ -792,60 +801,61 @@ def dashboard_view(request):
 def total_spent(request):
     year = date.today().year
     month_no = date.today().month
-    return JsonResponse(total_spent_calc(request.user,year,month_no), safe=False)
+    return JsonResponse(total_spent_calc(get_scope(request),year,month_no), safe=False)
 
 
 
 @login_required
 def current_balance(request):
-    return JsonResponse(current_balance_calc_dashboard(request.user), safe=False)
+    return JsonResponse(current_balance_calc_dashboard(get_scope(request)), safe=False)
 
 @login_required
 def fixed_fees_remaining(request):
     year = date.today().year
     month_no = date.today().month
-    return JsonResponse(fixed_fees_remaining_calc(request.user,year,month_no), safe=False)
+    return JsonResponse(fixed_fees_remaining_calc(get_scope(request),year,month_no), safe=False)
 
 
 @login_required
 def this_month_status(request):
     year = date.today().year
     month_no = date.today().month
-    return JsonResponse(this_month_status_calc(request.user,year,month_no), safe=False)
+    return JsonResponse(this_month_status_calc(get_scope(request),year,month_no), safe=False)
 
 @login_required
 def this_month_spent_trend(request):
-    return JsonResponse(spent_trend(request.user, date.today()), safe=False)
+    return JsonResponse(spent_trend(get_scope(request), date.today()), safe=False)
 
 @login_required
 def this_month_spent_percentage(request):
-    return JsonResponse(this_month_spent_percentage_calc(request.user,date.today()), safe=False)
+    return JsonResponse(this_month_spent_percentage_calc(get_scope(request),date.today()), safe=False)
 
 
 @login_required
 def this_month_trans(request):
-    return JsonResponse(this_month_trans_calc(request.user,date.today()), safe=False)
+    return JsonResponse(this_month_trans_calc(get_scope(request),date.today()), safe=False)
 
 @login_required
 def this_month_spent_percentage_inverse(request):
-    return JsonResponse(this_month_target_calc(request.user,date.today()), safe=False)
+    return JsonResponse(this_month_target_calc(get_scope(request),date.today()), safe=False)
 
 @login_required
 def this_month_spent_sub_categ_percentage(request):
-    return JsonResponse(this_month_spent_sub_category_calc(request.user,date.today()), safe=False)
+    return JsonResponse(this_month_spent_sub_category_calc(get_scope(request),date.today()), safe=False)
 
 @login_required
 def Expected_income_get(request):
-    return JsonResponse(Expected_income_calc(request.user, *selected_period(request)), safe=False)
+    return JsonResponse(Expected_income_calc(get_scope(request), *selected_period(request)), safe=False)
 
 @login_required
 def Expected_Saving_get(request):
-    return JsonResponse(Expected_Saving_calc(request.user, *selected_period(request)), safe=False)
+    return JsonResponse(Expected_Saving_calc(get_scope(request), *selected_period(request)), safe=False)
 
 @login_required
 def Saving_goal(request):
     user =request.user
-    savings = SavingGoal.objects.filter(user_id=user)
+    scope = get_scope(request)
+    savings = SavingGoal.objects.filter(scope.sq)
     today_date= date.today()
     displayDate = today_date.strftime("%d %b, %Y")
     goal_target = 0
@@ -860,7 +870,7 @@ def Saving_goal(request):
         Goal_id = request.POST.get('Saving_goal')
         if not Goal_id:
             return redirect('Saving_goal')
-        goal = get_object_or_404(SavingGoal, user_id=user, id=Goal_id)
+        goal = get_object_or_404(SavingGoal.objects.filter(scope.sq), id=Goal_id)
     else:
         # Open the goal looked at last time, or the first one, instead of a blank page.
         goal = (savings.filter(id=request.session.get('selected_goal_id') or 0).first()
@@ -897,13 +907,13 @@ def Saving_goal(request):
 
 @login_required
 def saving_goal_progress(request):
-    return JsonResponse(saving_goal_progresscalc(request.user, request.session.get('selected_goal_id')),safe=False)
+    return JsonResponse(saving_goal_progresscalc(get_scope(request), request.session.get('selected_goal_id')),safe=False)
 
 
-def saving_goal_progresscalc(user, goal_id):
+def saving_goal_progresscalc(scope, goal_id):
     if not goal_id:
         return []
-    goal = SavingGoal.objects.filter(user_id=user, id=goal_id).first()
+    goal = SavingGoal.objects.filter(scope.sq, id=goal_id).first()
     return goal_progress(goal) if goal else []
 
     
@@ -928,13 +938,14 @@ def accounts_view(request):
 @login_required
 def insights_view(request):
     user = request.user
-    bills = insights.upcoming_bills(user, days=30)
+    scope = get_scope(request)
+    bills = insights.upcoming_bills(scope, days=30)
     context = {
         "bills": bills,
         "bills_total": round(sum(b["typical_amount"] for b in bills), 2),
-        "vs_usual": insights.spending_vs_usual(user)[:12],
-        "trend": insights.balance_trend(user),
-        "forecast": insights.month_forecast(user),
+        "vs_usual": insights.spending_vs_usual(scope)[:12],
+        "trend": insights.balance_trend(scope),
+        "forecast": insights.month_forecast(scope),
         "isfamily": familyMemebers.objects.filter(user_id=user).exists(),
     }
     return render(request, "expense/insights.html", context)
@@ -954,9 +965,8 @@ def _month_range(request):
 
 
 def _month_spending(request):
-    user = request.user
     first, last = _month_range(request)
-    return (trans.objects.filter(user_id=user, IO='expense', date__range=(first, last))
+    return (get_scope(request).transactions().filter(IO='expense', date__range=(first, last))
             .exclude(category_id__categories_name__in=NOT_SPENDING))
 
 
@@ -966,8 +976,13 @@ def spent_breakdown(request):
     by = 'category' if request.GET.get('by') == 'category' else 'group'
     field = 'category_id' if by == 'category' else 'main_category_id'
     name = 'category_id__categories_name' if by == 'category' else 'main_category_id__category_name'
-    rows = (_month_spending(request).values(field, name).annotate(total=Sum('amount')).order_by('-total'))
-    data = [{"label": r[name] or "unassigned", "y": round(float(r['total']), 2), "id": r[field] or 0, "kind": by}
+    # Grouped by name: joint-account transactions carry the other person's category rows.
+    rows = (_month_spending(request).values(name).annotate(total=Sum('amount')).order_by('-total'))
+    scope = get_scope(request)
+    mine = ({c.categories_name: c.id for c in scope.categories()} if by == 'category'
+            else {c.category_name: c.id for c in scope.main_categories()})
+    data = [{"label": r[name] or "unassigned", "y": round(float(r['total']), 2),
+             "id": mine.get(r[name], 0) if r[name] else 0, "kind": by}
             for r in rows if r['total']]
     return JsonResponse(data, safe=False)
 
@@ -982,7 +997,13 @@ def slice_transactions(request):
     except ValueError:
         return JsonResponse({'error': 'Bad id'}, status=400)
     qs = _month_spending(request)
-    qs = qs.filter(**{f"{field}__isnull": True}) if ident == 0 else qs.filter(**{field: ident})
+    scope = get_scope(request)
+    if ident == 0:
+        qs = qs.filter(**{f"{field}__isnull": True})
+    elif kind == 'category':
+        qs = qs.filter(category_id__categories_name=scope.categories().filter(id=ident).values_list('categories_name', flat=True).first())
+    else:
+        qs = qs.filter(main_category_id__category_name=scope.main_categories().filter(id=ident).values_list('category_name', flat=True).first())
     rows = [{"date": t.date, "description": t.description, "amount": t.amount,
              "category": t.category_id.categories_name if t.category_id else "unassigned",
              "needs_review": t.needs_review}

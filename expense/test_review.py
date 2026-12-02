@@ -85,13 +85,6 @@ class ReviewBugTests(TestCase):
         self.assertFalse(FileMapping.objects.filter(account_id=self.account).exists(),
                          "Bob set the CSV mapping on Alice's account")
 
-    def test_outsider_cannot_remove_family_member(self):
-        fam = family.objects.create(Token="abc")
-        member = familyMemebers.objects.create(user_id=self.alice, family_id=fam)
-        self.client_b.delete("/family/remove_family_member/", json.dumps({"id": member.id}),
-                             content_type="application/json")
-        self.assertTrue(familyMemebers.objects.filter(id=member.id).exists(),
-                        "Bob (not in the family) removed Alice from her family")
 
     # ---------- 3. Month selection is shared between users ----------
     def test_month_selection_is_not_shared_between_users(self):
@@ -208,22 +201,13 @@ class ReviewBugTests(TestCase):
         self.tx.refresh_from_db()
         self.assertNotEqual(self.tx.IO, "expense", "A cashback was recorded as an expense")
 
-    # ---------- 9. Family edge cases ----------
-    def test_join_family_without_invitation(self):
-        fam = family.objects.create(Token="tok-123")
-        r = self.client_b.post("/family/add_family", {"token": "tok-123"})
-        self.assertLess(r.status_code, 500, "Joining with a token but no invitation crashes")
+    # ---------- 9. Old family links ----------
+    def test_old_family_links_go_to_joint_accounts(self):
+        for url in ("/family/", "/family/add_family", "/family/dashboard_family/"):
+            r = self.client_b.get(url)
+            self.assertEqual(r.status_code, 302, url)
+            self.assertIn("/accounts/", r.url)
 
-    def test_cannot_join_two_families(self):
-        f1 = family.objects.create(Token="t1")
-        f2 = family.objects.create(Token="t2")
-        familyMemebers.objects.create(user_id=self.bob, family_id=f1)
-        from family.models import invitationstatus
-        invitationstatus.objects.create(user_id=self.alice, email_sent="bob@example.com",
-                                        invitation_status="invitation sent")
-        self.client_b.post("/family/add_family", {"token": "t2"})
-        self.assertEqual(familyMemebers.objects.filter(user_id=self.bob).count(), 1,
-                         "Bob ended up in two families")
 
     # ---------- 10. Smaller crashes ----------
     def test_logout_link_works(self):
@@ -236,15 +220,6 @@ class ReviewBugTests(TestCase):
         target = self.client_class().get(r.url)
         self.assertNotEqual(target.status_code, 404, f"Login redirect goes to {r.url}, which is a 404")
 
-    def test_member_can_remove_member_of_own_family(self):
-        fam = family.objects.create(Token="fam")
-        familyMemebers.objects.create(user_id=self.bob, family_id=fam)
-        alice_member = familyMemebers.objects.create(user_id=self.alice, family_id=fam)
-        self.client_b.delete("/family/remove_family_member/", json.dumps({"id": alice_member.id}),
-                             content_type="application/json")
-        self.assertFalse(familyMemebers.objects.filter(id=alice_member.id).exists())
-        self.tx.refresh_from_db()
-        self.assertIsNone(self.tx.family_id, "Removed member's data still belongs to the family")
 
     def test_annual_view_includes_late_december(self):
         trans.objects.create(user_id=self.alice, description="XMAS", date=date(2025, 12, 20), amount=100,
@@ -261,7 +236,7 @@ class ReviewBugTests(TestCase):
                  "/target/", "/target/targetinsert/", "/accounts/", "/accounts/add_bank/",
                  "/saving/", "/saving/income", "/saving/goal", "/expense/monthly_view",
                  "/expense/annual_view/annual_target_view", "/expense/annual_view/annual_actual_view",
-                 "/expense/saving_goal/", "/profile/", "/family/", "/family/view_family_members/",
+                 "/expense/saving_goal/", "/profile/",
                  "/expense/dashboard/total_spent/", "/expense/dashboard/current_balance/",
                  "/expense/dashboard/fixed_fees_remaining/", "/expense/dashboard/this_month_status/",
                  "/expense/dashboard/spent_trend/", "/expense/dashboard/this_month_trans/",
@@ -273,32 +248,6 @@ class ReviewBugTests(TestCase):
             if r.status_code >= 400:
                 broken.append(f"{p} -> {r.status_code}")
         self.assertEqual(broken, [], "Pages that fail for a normal user")
-
-    def test_every_personal_and_family_page_loads(self):
-        fam = family.objects.create(Token="fam2")
-        familyMemebers.objects.create(user_id=self.alice, family_id=fam)
-        from family.views import add_family_id
-        add_family_id(fam, self.alice)
-        SavingGoal.objects.create(user_id=self.alice, family_id=fam, Goal_name="Car", Goal=2000,
-                                  Account=self.account, create_date=date.today(),
-                                  due_date=date.today() + timedelta(days=90))
-        broken = []
-        for prefix, paths in (("/expense/", ['monthly_view', 'monthly_view/category_get_view/', 'monthly_view/monthly_get/', 'monthly_view/category_spent/', 'monthly_view/category_spent_amounts/', 'monthly_view/category_spent_daily/', 'monthly_view/spentvstarget/', 'monthly_view/incomevsspent/', 'monthly_view/savingvstarget/', 'annual_view/annual_target_view', 'annual_view/annual_get_target/', 'annual_view/annual_Expected_income/', 'annual_view/annual_Expected_Saving/', 'annual_view/annual_actual_view', 'annual_view/annual_get_actual/', 'annual_view/annual_spent/', 'annual_view/annual_target/', 'annual_view/annual_income/', 'annual_view/annual_saving/', 'annual_view/annual_saving_target/', 'annual_view/balance_track_annual/', 'monthly_view/balance_track_monthly/', 'dashboard/', 'dashboard/total_spent/', 'dashboard/current_balance/', 'dashboard/fixed_fees_remaining/', 'dashboard/this_month_status/', 'dashboard/spent_trend/', 'dashboard/this_month_spent_percentage/', 'dashboard/this_month_trans/', 'dashboard/this_month_spent_sub_categ_percentage_inverse/', 'dashboard/this_month_spent_sub_categ_percentage/', 'saving_goal/', 'saving_goal_progress/', 'accounts_view/']), ("/family/", ['', 'add_family', 'view_family_members/', 'get_family_members/', 'remove_family_member/', 'dashboard_family/', 'dashboard_family/total_spent_family/', 'dashboard_family/current_balance_family/', 'dashboard_family/fixed_fees_remaining_family/', 'dashboard_family/this_month_status_family/', 'dashboard_family/spent_trend_family/', 'dashboard_family/this_month_spent_percentage_family/', 'dashboard_family/this_month_trans_family/', 'dashboard_family/this_month_spent_sub_categ_percentage_inverse_family/', 'dashboard_family/this_month_spent_sub_categ_percentage_family/', 'monthly_view/balance_track_monthly/', 'monthly_view', 'monthly_view/category_get_view/', 'monthly_view/monthly_get/', 'monthly_view/category_spent/', 'monthly_view/category_spent_amounts/', 'monthly_view/category_spent_daily/', 'monthly_view/spentvstarget/', 'monthly_view/incomevsspent/', 'monthly_view/savingvstarget/', 'annual_view/annual_target_view_fam', 'annual_view/annual_get_target/', 'annual_view/annual_Expected_income/', 'annual_view/annual_Expected_Saving/', 'annual_view', 'annual_view/annual_get_actual/', 'annual_view/annual_spent/', 'annual_view/annual_target/', 'annual_view/annual_income/', 'annual_view/annual_saving/', 'annual_view/annual_saving_target/', 'annual_view/balance_track_annual/', 'saving_goal_family/', 'saving_goal_progress_family/', 'trans_view_family/', 'trans_get_family/'])):
-            for p in paths:
-                if 'remove_family_member' in p:
-                    continue
-                r = self.client_a.get(prefix + p)
-                if r.status_code >= 400:
-                    broken.append(f"{prefix}{p} -> {r.status_code}")
-        goal = SavingGoal.objects.get(Goal_name="Car")
-        for url in ("/expense/saving_goal/", "/family/saving_goal_family/"):
-            if self.client_a.post(url, {"Saving_goal": goal.id}).status_code >= 400:
-                broken.append("POST " + url)
-        for url in ("/expense/saving_goal_progress/", "/family/saving_goal_progress_family/"):
-            r = self.client_a.get(url)
-            if r.status_code >= 400 or not r.json():
-                broken.append("progress " + url)
-        self.assertEqual(broken, [])
 
 
 @override_settings(STORAGES=TEST_STORAGES, ALLOW_PUBLIC_REGISTRATION=False)

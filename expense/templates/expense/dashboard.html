@@ -9,7 +9,7 @@
 <div class="mn-page-head">
   <div>
     <p class="mn-sub">Hello {{ user_name|default:user.username }} · {{ displayDate }}</p>
-    <h1>{{ month }} overview</h1>
+    <h1>{% if mn_family_view %}Family · {% endif %}{{ month }} overview</h1>
   </div>
   <div class="d-flex gap-2">
     <a class="btn btn-outline-secondary d-none d-sm-inline-flex align-items-center gap-2" href="{% url 'monthly_view' %}"><i class="fa-solid fa-calendar-day" aria-hidden="true"></i> Monthly report</a>
@@ -31,8 +31,11 @@
 </section>
 {% endif %}
 
-{% if unusual or needs_review or bills_week %}
+{% if unusual or needs_review or bills_week or mn_invites %}
 <div class="mn-chips">
+  {% if mn_invites %}
+  <a class="mn-chip mn-chip-ok" href="{% url 'add_account' %}#joint"><i class="fa-solid fa-user-group" aria-hidden="true"></i> <span><strong>{{ mn_invites }}</strong> joint account invitation{{ mn_invites|pluralize }}</span></a>
+  {% endif %}
   {% if unusual %}
   <a class="mn-chip mn-chip-warn" href="{% url 'trans_view' %}?unusual=1"><span aria-hidden="true">⚠</span> <span><strong>{{ unusual }}</strong> unusual charge{{ unusual|pluralize }} to check</span></a>
   {% endif %}

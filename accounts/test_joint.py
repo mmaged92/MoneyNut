@@ -1,0 +1,226 @@
+"""Joint accounts: sharing one account, Personal vs Family views, the Family budget."""
+import json
+from datetime import date
+
+from django.core import mail
+from django.test import TestCase, override_settings
+
+from accounts.models import AccountShare, Accounts, Bank
+from expense.test_review import TEST_STORAGES, register
+from family.models import familyMemebers
+from target.models import budget_target, categories_table
+from trans.models import trans
+
+
+def spend(user, account, amount, name="groceries", description="SHOP"):
+    c = categories_table.objects.get(user_id=user, categories_name=name)
+    return trans.objects.create(user_id=user, description=description, date=date.today(), amount=amount,
+                                category_id=c, main_category_id=c.main_category_id, IO="expense", Accounts_id=account)
+
+
+def total(client):
+    return float(client.get("/expense/dashboard/total_spent/").json().replace(",", "").replace("$", ""))
+
+
+@override_settings(STORAGES=TEST_STORAGES, ALLOW_PUBLIC_REGISTRATION=True, SITE_URL="https://example.test")
+class JointAccountTests(TestCase):
+    def setUp(self):
+        self.a = self.client_class()
+        self.b = self.client_class()
+        self.alice = register(self.a, "alice")
+        self.bob = register(self.b, "bob")
+        bank = Bank.objects.create(Bank="TD", user_id=self.alice)
+        self.joint = Accounts.objects.create(user_id=self.alice, Bank=bank, account_type="Chequing", account_name="Joint")
+        self.private = Accounts.objects.create(user_id=self.alice, Bank=bank, account_type="Credit", account_name="Alice Visa")
+        bbank = Bank.objects.create(Bank="RBC", user_id=self.bob)
+        self.bob_own = Accounts.objects.create(user_id=self.bob, Bank=bbank, account_type="Chequing", account_name="Bob main")
+
+    def share(self):
+        self.a.post("/accounts/share/", {"account_id": self.joint.id, "email": "bob@example.com"})
+        return AccountShare.objects.get(account=self.joint)
+
+    def share_and_accept(self):
+        sh = self.share()
+        self.b.get(f"/accounts/share/accept/{sh.token}/")
+        sh.refresh_from_db()
+        return sh
+
+    # ---------- inviting and accepting
+    def test_invite_sends_email_with_link(self):
+        sh = self.share()
+        self.assertEqual(sh.status, "pending")
+        self.assertEqual(len(mail.outbox), 1)
+        self.assertIn(f"/accounts/share/accept/{sh.token}/", mail.outbox[0].body)
+        self.assertEqual(mail.outbox[0].to, ["bob@example.com"])
+
+    def test_only_owner_can_share(self):
+        self.b.post("/accounts/share/", {"account_id": self.joint.id, "email": "x@example.com"})
+        self.assertFalse(AccountShare.objects.exists())
+
+    def test_accept_needs_the_invited_email(self):
+        sh = self.share()
+        carol_client = self.client_class()
+        register(carol_client, "carol")
+        r = carol_client.get(f"/accounts/share/accept/{sh.token}/")
+        self.assertContains(r, "Sign in with that email")
+        sh.refresh_from_db()
+        self.assertEqual(sh.status, "pending")
+
+    def test_accept_link_when_logged_out_goes_to_login_and_back(self):
+        sh = self.share()
+        r = self.client_class().get(f"/accounts/share/accept/{sh.token}/")
+        self.assertEqual(r.status_code, 302)
+        self.assertIn("next=/accounts/share/accept/", r.url)
+
+    def test_accepting_makes_a_household_and_shares_categories(self):
+        categories_table.objects.create(user_id=self.alice, categories_name="pets",
+                                        main_category_id=categories_table.objects.get(user_id=self.alice, categories_name="groceries").main_category_id)
+        sh = self.share_and_accept()
+        self.assertEqual(sh.status, "accepted")
+        self.assertEqual(sh.member, self.bob)
+        fa = familyMemebers.objects.get(user_id=self.alice).family_id
+        self.assertEqual(familyMemebers.objects.get(user_id=self.bob).family_id, fa)
+        self.assertTrue(categories_table.objects.filter(user_id=self.bob, categories_name="pets").exists())
+
+    def test_accept_from_accounts_page_and_decline(self):
+        sh = self.share()
+        page = self.b.get("/accounts/")
+        self.assertContains(page, "wants to share")
+        self.b.post("/accounts/share/answer/", {"share_id": sh.id, "decline": "1"})
+        self.assertFalse(AccountShare.objects.exists())
+        sh = self.share()
+        self.b.post("/accounts/share/answer/", {"share_id": sh.id})
+        sh.refresh_from_db()
+        self.assertEqual(sh.status, "accepted")
+
+    def test_invited_email_may_sign_up_when_signup_is_closed(self):
+        self.a.post("/accounts/share/", {"account_id": self.joint.id, "email": "dana@example.com"})
+        from budgetapp.views import registration_allowed
+        with override_settings(ALLOW_PUBLIC_REGISTRATION=False):
+            self.assertTrue(registration_allowed("Dana@example.com"))
+            self.assertFalse(registration_allowed("stranger@example.com"))
+
+    # ---------- what each person sees
+    def test_partner_sees_joint_but_not_private_transactions(self):
+        spend(self.alice, self.joint, 100)
+        spend(self.alice, self.private, 40, description="ALICE ONLY")
+        self.share_and_accept()
+        rows = self.b.get("/trans/all/").json()
+        self.assertEqual([r["Description"] for r in rows], ["SHOP"])
+        self.assertEqual(total(self.b), 100)
+        self.assertEqual(total(self.a), 140)
+
+    def test_partner_upload_counts_for_owner(self):
+        self.share_and_accept()
+        spend(self.bob, self.joint, 30)
+        self.assertEqual(total(self.a), 30)
+
+    def test_family_view_shows_only_joint_accounts(self):
+        spend(self.alice, self.joint, 100)
+        spend(self.alice, self.private, 40)
+        spend(self.bob, self.bob_own, 7)
+        self.share_and_accept()
+        for client in (self.a, self.b):
+            client.post("/view/", {"scope": "family", "next": "/expense/dashboard/"})
+            self.assertEqual(total(client), 100)
+        self.a.post("/view/", {"scope": "personal", "next": "/"})
+        self.assertEqual(total(self.a), 140)
+
+    def test_family_view_needs_a_joint_account(self):
+        self.a.post("/view/", {"scope": "family", "next": "/"})
+        self.assertNotEqual(self.a.session.get("mn_scope"), "family")
+
+    def test_family_budget_is_separate(self):
+        self.share_and_accept()
+        self.a.post("/view/", {"scope": "family", "next": "/"})
+        self.a.post("/target/targetinsert/", {"frequency": "monthly", "categories": "groceries",
+                                               "amount": "600", "date": date.today().replace(day=1).strftime("%Y-%m-%d"),
+                                               "date_end": date.today().strftime("%Y-%m-%d")})
+        fam = familyMemebers.objects.get(user_id=self.alice).family_id
+        self.assertTrue(budget_target.objects.filter(family_id=fam).exists(), "Family target not saved as family")
+        # Bob sees it in Family view, nobody sees it in Personal view
+        self.b.post("/view/", {"scope": "family", "next": "/"})
+        self.assertTrue(self.b.get("/target/targetinsert/all").json())
+        self.a.post("/view/", {"scope": "personal", "next": "/"})
+        self.assertEqual(self.a.get("/target/targetinsert/all").json(), [])
+
+    def test_partner_can_edit_joint_but_not_private(self):
+        joint_tx = spend(self.alice, self.joint, 50)
+        private_tx = spend(self.alice, self.private, 20)
+        self.share_and_accept()
+        for tx in (joint_tx, private_tx):
+            self.b.put("/trans/notes_update/", json.dumps({"new_value": "seen", "transaction_id": tx.id}),
+                       content_type="application/json")
+        joint_tx.refresh_from_db(); private_tx.refresh_from_db()
+        self.assertEqual(joint_tx.notes, "seen")
+        self.assertNotEqual(private_tx.notes, "seen")
+
+    def test_same_row_uploaded_by_both_is_kept_once(self):
+        self.share_and_accept()
+        for client in (self.a, self.b):
+            client.post("/trans/", {"input_type": "single_entry", "description": "RENT", "date": date.today().isoformat(),
+                                    "amount": "1500", "category": "housing", "account_name_se": "Joint", "IO": "expense"})
+        self.assertEqual(trans.objects.filter(description="RENT").count(), 1)
+
+    def test_stop_sharing_keeps_transactions_with_owner(self):
+        sh = self.share_and_accept()
+        t = spend(self.bob, self.joint, 25)
+        self.b.post("/accounts/share/stop/", {"share_id": sh.id})
+        self.assertFalse(AccountShare.objects.exists())
+        t.refresh_from_db()
+        self.assertEqual(t.user_id, self.alice)
+        self.assertEqual(self.b.get("/trans/all/").json(), [])
+
+    def test_stranger_cannot_stop_a_share(self):
+        sh = self.share_and_accept()
+        c = self.client_class()
+        register(c, "eve")
+        c.post("/accounts/share/stop/", {"share_id": sh.id})
+        self.assertTrue(AccountShare.objects.filter(id=sh.id).exists())
+
+    def test_category_reports_match_by_name(self):
+        """Bob's view groups Alice's joint transactions into his own categories of the same name."""
+        spend(self.alice, self.joint, 80, "groceries")
+        self.share_and_accept()
+        rows = self.b.get("/expense/monthly_view/monthly_get/").json()
+        groceries = next(r for r in rows if r["category"] == "groceries")
+        self.assertEqual(groceries["Total_spent"], 80)
+        donut = self.b.get("/expense/dashboard/spent_breakdown/?by=category").json()
+        self.assertEqual(donut[0]["label"], "groceries")
+        mine = categories_table.objects.get(user_id=self.bob, categories_name="groceries")
+        self.assertEqual(donut[0]["id"], mine.id)
+        slice_rows = self.b.get(f"/expense/dashboard/slice_transactions/?kind=category&id={mine.id}").json()["rows"]
+        self.assertEqual(len(slice_rows), 1)
+
+    def test_every_page_loads_in_both_views(self):
+        spend(self.alice, self.joint, 10)
+        self.share_and_accept()
+        pages = ["/expense/dashboard/", "/expense/monthly_view", "/expense/monthly_view/monthly_get/",
+                 "/expense/monthly_view/category_spent/", "/expense/monthly_view/category_spent_amounts/",
+                 "/expense/monthly_view/category_spent_daily/", "/expense/monthly_view/spentvstarget/",
+                 "/expense/monthly_view/incomevsspent/", "/expense/monthly_view/savingvstarget/",
+                 "/expense/monthly_view/balance_track_monthly/", "/expense/annual_view/annual_actual_view",
+                 "/expense/annual_view/annual_get_actual/", "/expense/annual_view/annual_get_target/",
+                 "/expense/annual_view/annual_target_view", "/expense/annual_view/annual_spent/",
+                 "/expense/annual_view/annual_target/", "/expense/annual_view/annual_income/",
+                 "/expense/annual_view/annual_saving/", "/expense/annual_view/annual_saving_target/",
+                 "/expense/annual_view/balance_track_annual/", "/expense/annual_view/annual_Expected_income/",
+                 "/expense/annual_view/annual_Expected_Saving/", "/expense/dashboard/total_spent/",
+                 "/expense/dashboard/current_balance/", "/expense/dashboard/fixed_fees_remaining/",
+                 "/expense/dashboard/this_month_status/", "/expense/dashboard/spent_trend/",
+                 "/expense/dashboard/this_month_trans/", "/expense/dashboard/this_month_spent_percentage/",
+                 "/expense/dashboard/this_month_spent_sub_categ_percentage/",
+                 "/expense/dashboard/this_month_spent_sub_categ_percentage_inverse/",
+                 "/expense/dashboard/spent_breakdown/", "/expense/insights/", "/expense/saving_goal/",
+                 "/expense/accounts_view/", "/accounts/getaccounts/?view=1", "/trans/view/", "/trans/all/",
+                 "/trans/", "/target/targetinsert/", "/target/targetinsert/all", "/saving/", "/saving/saving_target_get",
+                 "/saving/income", "/saving/income/income_get", "/saving/goal", "/accounts/"]
+        broken = []
+        for client, who in ((self.a, "alice"), (self.b, "bob")):
+            for mode in ("personal", "family"):
+                client.post("/view/", {"scope": mode, "next": "/"})
+                for p in pages:
+                    r = client.get(p)
+                    if r.status_code >= 400:
+                        broken.append(f"{who}/{mode} {p} -> {r.status_code}")
+        self.assertEqual(broken, [])
