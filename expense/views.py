@@ -783,6 +783,8 @@ def dashboard_view(request):
         "setup_steps": setup_steps(user),
         "bills_week": insights.upcoming_bills(user, days=7),
         "unusual": trans.objects.filter(user_id=user, alert_level='warn', alert_cleared=False).count(),
+        "prev_month": month_dict[12 if month_no == 1 else month_no - 1],
+        "prev_year": today_date.year - 1 if month_no == 1 else today_date.year,
     }
     return render(request,"expense/dashboard.html",context)
 

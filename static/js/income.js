@@ -17,7 +17,7 @@ async function fetchfreq() {
 
 async function confirm_delete_income(income_id) {
   // console.log(input)
-  const isConfirmed = confirm('are you sure?');
+  const isConfirmed = await window.mnUndo('Deleting…');
   if (!isConfirmed) return;
   // const reqBody = {keyword_id}
 
@@ -55,7 +55,7 @@ async function income_update(newValue, income_id) {
 }
 
 async function freq_update(newValue, income_id, year, month) {
-  const isConfirmed = confirm('are you sure?');
+  const isConfirmed = await window.mnUndo('Change saved', { onUndo: () => window.location.reload() });
   if (!isConfirmed) return;
 
   const response = await fetch(
@@ -77,7 +77,7 @@ async function freq_update(newValue, income_id, year, month) {
 }
 
 async function date_update(newValue, income_id) {
-  const isConfirmed = confirm('are you sure?');
+  const isConfirmed = await window.mnUndo('Change saved', { onUndo: () => window.location.reload() });
   if (!isConfirmed) return;
 
   const response = await fetch(

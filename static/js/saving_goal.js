@@ -17,7 +17,7 @@ async function getAccounts() {
 
 async function confirm_delete_goal(goal_id) {
   // console.log(input)
-  const isConfirmed = confirm('are you sure?');
+  const isConfirmed = await window.mnUndo('Deleting…');
   if (!isConfirmed) return;
   // const reqBody = {keyword_id}
 
@@ -87,7 +87,7 @@ async function goal_target_update(newValue, goal_id) {
 }
 
 async function goal_due_date_update(newValue, goal_id) {
-  const isConfirmed = confirm('are you sure?');
+  const isConfirmed = await window.mnUndo('Change saved', { onUndo: () => window.location.reload() });
   if (!isConfirmed) return;
 
   const response = await fetch(

@@ -1,119 +1,132 @@
-
-{%  extends "layout.html" %}
+{% extends "layout.html" %}
 {% load humanize %}
 
 {% block title %}Dashboard{% endblock %}
 
-{% block extra_head %}
-{% endblock %}
-
 {% block content %}
+<span class="loader" aria-hidden="true"></span>
 
-<span class="loader"></span>
-<div class="container">
-    {% if setup_steps %}
-    <div class="card my-2 p-3" role="region" aria-label="Getting started" id="mnSetup">
-        <div class="d-flex justify-content-between align-items-start">
-            <h2 class="h6 mb-2">Getting started with MoneyNut</h2>
-            <button type="button" class="btn-close" id="mnSetupClose" aria-label="Hide getting started for good" title="Don't show this again"></button>
-        </div>
-        <ol class="mb-0 ps-3">
-        {% for step in setup_steps %}
-            <li class="mb-1">{% if step.done %}<span class="text-success">✓</span> <s class="text-muted">{{ step.label }}</s>{% else %}<a href="{{ step.url }}">{{ step.label }}</a>{% endif %}</li>
-        {% endfor %}
-        </ol>
-    </div>
-    {% endif %}
-    {% if unusual %}
-    <div class="alert alert-danger d-flex align-items-center justify-content-between py-2 mt-2" role="status">
-        <span><span aria-hidden="true">⚠</span> {{ unusual }} unusual charge{{ unusual|pluralize }} to check.</span>
-        <a class="btn btn-sm btn-danger" href="{% url 'trans_view' %}?unusual=1">Check</a>
-    </div>
-    {% endif %}
-    {% if bills_week %}
-    <div class="alert alert-info d-flex align-items-center justify-content-between py-2 mt-2" role="status">
-        <span><i class="fa-solid fa-calendar-day"></i> Bills due in the next 7 days:
-        {% for b in bills_week %}<strong>{{ b.merchant|title }}</strong> {{ b.typical_amount|floatformat:2|intcomma }}$ ({{ b.due|date:"M j" }}){% if not forloop.last %}, {% endif %}{% endfor %}</span>
-        <a class="btn btn-sm btn-outline-primary" href="{% url 'insights_view' %}">All bills</a>
-    </div>
-    {% endif %}
-    {% if needs_review %}
-    <div class="alert alert-warning d-flex align-items-center justify-content-between py-2 mt-2" role="status">
-        <span><i class="fa-solid fa-flag"></i> {{ needs_review }} transaction{{ needs_review|pluralize }} categorised automatically need{{ needs_review|pluralize:"s," }} a quick check.</span>
-        <a class="btn btn-sm btn-warning" href="{% url 'trans_view' %}?review=1">Review</a>
-    </div>
-    {% endif %}
-    <div class="row">
-        <div class="col-lg-4 col-md-4">
-            <h1 class="heading" >{{month}} Overview </h1>
-        </div>
-        <div class="col-lg-4 col-md-4">
-            <h1 class="heading" > Hello {{user_name}} </h1>
-        </div>
-        <div class="col-lg-4 col-md-4">
-            <h1 class="heading" > {{displayDate}}</h1>
-        </div>
-    </div>
-    <div class="row">
-        <div class="col-lg-3 col-md-6 col-xs-12 card-container mb-3">
-            <div class='card'>
-                <label>Total Spent</label>
-                <div class='amount' id='total-spent'> </div>
-            </div>
-        </div>
-        <div class="col-lg-3 col-md-6 col-xs-12 card-container mb-3">
-            <div class='card'>
-                <label>Current Accounts Balance</label>
-                <div class='amount' id='current-balance'>  </div>
-            </div>
-        </div>
-        <div class="col-lg-3 col-md-6 col-xs-12 card-container mb-3">
-            <div class='card'>
-                <label>Total Fixed Fees Remaining</label>
-                <div class='amount' id='fixed-fees-remaining'> </div>
-            </div>
-        </div>
-        <div class="col-lg-3 col-md-6 col-xs-12 card-container mb-3">
-            <div class='card'>
-                <label>Over All budget Status</label>
-                <div class='amount' id='budget-status'></div>
-            </div>
-        </div>
-    </div>
-    <div class="row">
-        <div class="col-lg-8 col-md-12 card-container mb-3">
-            <div class='card chart'>
-                <div id="chartContainer" style="height: 370px; width: 100%;"></div>
-            </div>
-        </div>
-        <div class="col-lg-4 col-md-12 card-container mb-3">
-            <div class='card chart'>
-                <div id="chartContainerPie" style="height: 350px; width: 100%;"></div>
-                <p class="small text-muted text-center mb-1">Click a slice to see its transactions</p>
-            </div>
-        </div>    
-    </div>
-    <div class="row">
-        <div class="col-lg-7 col-md-12 card-container mb-3">
-            <div class='card chart'>
-                <div id="myGrid" style="height: 500px"></div>
-            </div>
-        </div>
-        <div class="col-lg-5 col-md-12 card-container mb-3">
-            <div class='card chart' style="height: 540px; overflow-y: auto;">
-                <div id="chartContainerBar" style="height: 500px; width: 100%;"></div>
-            </div>
-        </div>    
-    </div>
-        
+<div class="mn-page-head">
+  <div>
+    <p class="mn-sub">Hello {{ user_name|default:user.username }} · {{ displayDate }}</p>
+    <h1>{{ month }} overview</h1>
+  </div>
+  <div class="d-flex gap-2">
+    <a class="btn btn-outline-secondary d-none d-sm-inline-flex align-items-center gap-2" href="{% url 'monthly_view' %}"><i class="fa-solid fa-calendar-day" aria-hidden="true"></i> Monthly report</a>
+    <a class="btn btn-primary d-inline-flex align-items-center gap-2" href="{% url 'trans_page' %}"><i class="fa-solid fa-file-arrow-up" aria-hidden="true"></i> Upload CSV</a>
+  </div>
 </div>
 
+{% if setup_steps %}
+<section class="card mb-3" aria-label="Getting started" id="mnSetup">
+  <div class="d-flex justify-content-between align-items-start">
+    <h2 class="h6 mb-2">Getting started with MoneyNut</h2>
+    <button type="button" class="btn-close" id="mnSetupClose" aria-label="Hide getting started for good" title="Don't show this again"></button>
+  </div>
+  <ol class="mb-0 ps-3">
+  {% for step in setup_steps %}
+    <li class="mb-1">{% if step.done %}<span class="text-success" aria-hidden="true">✓</span> <s class="text-muted">{{ step.label }}</s>{% else %}<a href="{{ step.url }}">{{ step.label }}</a>{% endif %}</li>
+  {% endfor %}
+  </ol>
+</section>
+{% endif %}
+
+{% if unusual or needs_review or bills_week %}
+<div class="mn-chips">
+  {% if unusual %}
+  <a class="mn-chip mn-chip-warn" href="{% url 'trans_view' %}?unusual=1"><span aria-hidden="true">⚠</span> <span><strong>{{ unusual }}</strong> unusual charge{{ unusual|pluralize }} to check</span></a>
+  {% endif %}
+  {% if needs_review %}
+  <a class="mn-chip mn-chip-info" href="{% url 'trans_view' %}?review=1"><span aria-hidden="true">⚑</span> <span><strong>{{ needs_review }}</strong> auto-categorised to review</span></a>
+  {% endif %}
+  {% if bills_week %}
+  <a class="mn-chip" href="{% url 'insights_view' %}" title="{% for b in bills_week %}{{ b.merchant|title }} {{ b.typical_amount|floatformat:2|intcomma }}$ ({{ b.due|date:'M j' }}){% if not forloop.last %}, {% endif %}{% endfor %}">
+    <i class="fa-regular fa-calendar" aria-hidden="true"></i> <span><strong>{{ bills_week|length }}</strong> bill{{ bills_week|length|pluralize }} due this week</span>
+  </a>
+  {% endif %}
+</div>
+{% endif %}
+
+<div class="mn-kpis">
+  <section class="card mn-kpi mn-kpi-hero">
+    <h2>Spent this month</h2>
+    <p class="mn-kpi-value" id="total-spent">…</p>
+    <p class="mn-kpi-note">Budget: <span id="budget-status">…</span></p>
+  </section>
+  <section class="card mn-kpi">
+    <h2>Accounts balance</h2>
+    <p class="mn-kpi-value" id="current-balance">…</p>
+    <p class="mn-kpi-note"><a href="{% url 'accounts_view' %}">See accounts</a></p>
+  </section>
+  <section class="card mn-kpi">
+    <h2>Fixed bills left this month</h2>
+    <p class="mn-kpi-value" id="fixed-fees-remaining">…</p>
+    <p class="mn-kpi-note"><a href="{% url 'insights_view' %}">Upcoming bills</a></p>
+  </section>
+  <section class="card mn-kpi d-none d-sm-block">
+    <h2>To review</h2>
+    <p class="mn-kpi-value">{{ needs_review|intcomma }}</p>
+    <p class="mn-kpi-note"><a href="{% url 'trans_view' %}?review=1">Check categories</a></p>
+  </section>
+</div>
+
+<template id="mnLastMonth">
+  <form method="post" action="{% url 'monthly_view' %}">{% csrf_token %}
+    <input type="hidden" name="month" value="{{ prev_month }}">
+    <input type="hidden" name="year" value="{{ prev_year }}">
+    <button type="submit" class="btn btn-outline-secondary btn-sm">See {{ prev_month }}</button>
+  </form>
+</template>
+
+<div class="mn-grid-2">
+  <section class="card">
+    <div class="mn-panel-head">
+      <h2>Total spent so far</h2>
+      <span class="mn-hint">Adds up day by day</span>
+    </div>
+    <div id="chartContainer" style="height: 300px; width: 100%;"
+         data-empty-title="No spending yet this month"
+         data-empty-text="The line starts after your first transaction this month."
+         data-empty-template="mnLastMonth"></div>
+  </section>
+  <section class="card">
+    <div class="mn-panel-head">
+      <h2>Where it went</h2>
+      <span class="mn-hint">Tap a slice</span>
+    </div>
+    <div id="chartContainerPie" style="height: 300px; width: 100%;"
+         data-empty-title="No spending yet this month"
+         data-empty-text="Your categories show up here as you spend."
+         data-empty-template="mnLastMonth"></div>
+  </section>
+</div>
+
+<div class="mn-grid-2b">
+  <section class="card mn-has-cards">
+    <div class="mn-panel-head">
+      <h2>This month's transactions</h2>
+      <a class="mn-hint" href="{% url 'trans_view' %}">See all</a>
+    </div>
+    <div class="mn-txgrid"><div id="myGrid" style="height: 440px"></div></div>
+    <div class="mn-txcards" id="mnDashCards"></div>
+  </section>
+  <section class="card">
+    <div class="mn-panel-head">
+      <h2>Spent vs target</h2>
+      <a class="mn-hint" href="{% url 'target_insert' %}">Edit targets</a>
+    </div>
+    <div style="max-height: 440px; overflow-y: auto;">
+      <div id="chartContainerBar" style="height: 420px; width: 100%;"
+           data-empty-title="Nothing spent against your targets yet"
+           data-empty-text="Each category's bar fills as you spend this month."></div>
+    </div>
+  </section>
+</div>
 {% endblock %}
 
 {% block extra_scripts %}
-
-{% load static %}  
-<script src="{% static 'js/dashboard.js' %}" defer></script>
+{% load static %}
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.js"></script>
 <script src="{% static 'js/mncharts.js' %}"></script>
+<script src="{% static 'js/dashboard.js' %}" defer></script>
 {% endblock %}

@@ -175,5 +175,5 @@ class AutocatFlowTests(TestCase):
     def test_dashboard_shows_review_banner(self):
         trans.objects.filter(user_id=self.user).update(needs_review=True)
         r = self.client.get("/expense/dashboard/")
-        self.assertContains(r, "need a quick check")
+        self.assertContains(r, "auto-categorised to review")
         self.assertContains(r, "?review=1")

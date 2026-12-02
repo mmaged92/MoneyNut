@@ -1,6 +1,6 @@
 async function confirm_delete(keyword_id) {
   // console.log(input)
-  const isConfirmed = confirm('are you sure?');
+  const isConfirmed = await window.mnUndo('Deleting…');
   if (!isConfirmed) return;
 
   // const reqBody = {keyword_id}
@@ -21,7 +21,7 @@ async function confirm_delete(keyword_id) {
 }
 
 async function keyword_update(new_value, keyword_id) {
-  const isConfirmed = confirm('are you sure?');
+  const isConfirmed = await window.mnUndo('Change saved', { onUndo: () => window.location.reload() });
   if (!isConfirmed) return;
 
   const response = await fetch(window.moneyNutUrl('/trans/keyword/update'), {
@@ -44,7 +44,7 @@ async function keyword_update(new_value, keyword_id) {
 }
 
 async function category_update(new_value, category_id, keyword_id) {
-  const isConfirmed = confirm('are you sure?');
+  const isConfirmed = await window.mnUndo('Change saved', { onUndo: () => window.location.reload() });
   if (!isConfirmed) return;
 
   const response = await fetch(

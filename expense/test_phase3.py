@@ -65,7 +65,9 @@ class Phase3Tests(TestCase):
         self.assertEqual(r.status_code, 200)
         self.assertContains(r, "Netflix")
         self.assertContains(r, "forecast")
-        self.assertContains(self.client.get("/expense/dashboard/"), "Bills due in the next 7 days")
+        dash = self.client.get("/expense/dashboard/")
+        self.assertContains(dash, "due this week")
+        self.assertContains(dash, "Netflix")
 
     def test_split_must_add_up_and_keeps_total(self):
         t = self.add("COSTCO", self.today, Decimal("200.00"), "groceries")

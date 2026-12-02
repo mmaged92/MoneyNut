@@ -54,7 +54,7 @@ async function fetchaccounts() {
 
 //update Description
 async function description_update(new_value, transaction_id) {
-  const isConfirmed = confirm('are you sure?');
+  const isConfirmed = await window.mnUndo('Change saved', { onUndo: () => window.location.reload() });
   if (!isConfirmed) return;
 
   const response = await fetch(
@@ -78,7 +78,7 @@ async function description_update(new_value, transaction_id) {
 
 //update Date
 async function date_update(new_value, transaction_id) {
-  const isConfirmed = confirm('are you sure?');
+  const isConfirmed = await window.mnUndo('Change saved', { onUndo: () => window.location.reload() });
   if (!isConfirmed) return;
 
   const response = await fetch(window.moneyNutUrl('/trans/date_update/'), {
@@ -99,7 +99,7 @@ async function date_update(new_value, transaction_id) {
 
 //update amount
 async function amount_update(new_value, transaction_id) {
-  const isConfirmed = confirm('are you sure?');
+  const isConfirmed = await window.mnUndo('Change saved', { onUndo: () => window.location.reload() });
   if (!isConfirmed) return;
 
   const response = await fetch(window.moneyNutUrl('/trans/amount_update/'), {
@@ -120,7 +120,7 @@ async function amount_update(new_value, transaction_id) {
 
 //update IO
 async function IO_update(new_value, transaction_id) {
-  const isConfirmed = confirm('are you sure?');
+  const isConfirmed = await window.mnUndo('Change saved', { onUndo: () => window.location.reload() });
   if (!isConfirmed) return;
 
   const response = await fetch(window.moneyNutUrl('/trans/IO_update/'), {
@@ -141,7 +141,7 @@ async function IO_update(new_value, transaction_id) {
 
 //update category
 async function category_update_trans(new_value, category_id, transaction_id) {
-  const isConfirmed = confirm('are you sure?');
+  const isConfirmed = await window.mnUndo('Change saved', { onUndo: () => window.location.reload() });
   if (!isConfirmed) return;
 
   const response = await fetch(window.moneyNutUrl('/trans/category_update/'), {
@@ -162,7 +162,7 @@ async function category_update_trans(new_value, category_id, transaction_id) {
 
 //update Account
 async function account_update(new_value, Account_id, transaction_id) {
-  const isConfirmed = confirm('are you sure?');
+  const isConfirmed = await window.mnUndo('Change saved', { onUndo: () => window.location.reload() });
   if (!isConfirmed) return;
 
   const response = await fetch(window.moneyNutUrl('/trans/account_update/'), {
@@ -183,7 +183,7 @@ async function account_update(new_value, Account_id, transaction_id) {
 
 async function confirm_delete(transaction_id) {
   // console.log(input)
-  const isConfirmed = confirm('are you sure?');
+  const isConfirmed = await window.mnUndo('Deleting…');
   if (!isConfirmed) return;
 
   // const reqBody = {keyword_id}

@@ -282,6 +282,27 @@ def trans_edit(request):
     return JsonResponse({}, status=405)
 
 @login_required
+def trans_search(request):
+    """Quick search for the Ctrl+K box: the user's latest matching transactions."""
+    from django.db.models import Q
+    q = (request.GET.get("q") or "").strip()
+    if len(q) < 2:
+        return JsonResponse([], safe=False)
+    rows = (trans.objects.filter(user_id=request.user)
+            .filter(Q(description__icontains=q) | Q(notes__icontains=q) | Q(category_id__categories_name__icontains=q))
+            .select_related('category_id')
+            .order_by('-date', '-id')[:8])
+    return JsonResponse([{
+        "id": t.id,
+        "date": t.date,
+        "description": t.description,
+        "amount": t.amount,
+        "IO": t.IO,
+        "category": t.category_id.categories_name if t.category_id else "unassigned",
+    } for t in rows], safe=False)
+
+
+@login_required
 def trans_all(request):
     """All of the user's transactions, newest first, in one query."""
     rows = (trans.objects.filter(user_id=request.user)

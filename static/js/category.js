@@ -109,7 +109,7 @@ async function fixed_fees_update(new_value, category_id) {
 
 async function confirm_delete(category_id) {
   // console.log(input)
-  const isConfirmed = confirm('are you sure?');
+  const isConfirmed = await window.mnUndo('Deleting…');
   if (!isConfirmed) return;
 
   // const reqBody = {keyword_id}
@@ -131,7 +131,7 @@ async function confirm_delete(category_id) {
 
 async function main_confirm_delete(category_id) {
   // console.log(input)
-  const isConfirmed = confirm('are you sure?');
+  const isConfirmed = await window.mnUndo('Deleting…');
   if (!isConfirmed) return;
 
   // const reqBody = {keyword_id}

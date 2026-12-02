@@ -23,7 +23,7 @@ async function fetchAccountsTypes() {
 
 async function confirm_delete_account(account_id) {
   // console.log(input)
-  const isConfirmed = confirm('are you sure?');
+  const isConfirmed = await window.mnUndo('Deleting…');
   if (!isConfirmed) return;
 
   // const reqBody = {keyword_id}

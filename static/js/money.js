@@ -20,13 +20,77 @@ window.mnMoney = function (value) {
   const createGrid = function (el, options, ...rest) {
     for (const col of options.columnDefs || []) {
       const key = col.field || '';
+      // "Total_spent" -> "Total spent"
+      if (col.headerName === undefined && /_/.test(key)) col.headerName = key.replace(/_/g, ' ').replace(/^./, (c) => c.toUpperCase());
       if (!MONEY.test(key) || NOT_MONEY.test(key) || col.valueFormatter || col.cellRenderer) continue;
       col.valueFormatter = (p) => (typeof p.value === 'number' || (typeof p.value === 'string' && p.value !== '' && !Number.isNaN(Number(p.value))))
         ? window.mnMoney(p.value) : p.value;
       col.type = col.type || 'rightAligned';
     }
-    return original(el, options, ...rest);
+    if (!options.overlayNoRowsTemplate) {
+      options.overlayNoRowsTemplate = '<div class="mn-grid-empty"><strong>Nothing to show yet</strong>Rows appear here once there is data for this view.</div>';
+    }
+    if (!options.overlayLoadingTemplate) {
+      options.overlayLoadingTemplate = '<div class="mn-grid-empty">Loading…</div>';
+    }
+    if (options.theme === undefined && lib.themeQuartz) {
+      // Colours follow the light/dark design tokens in mn.css.
+      options.theme = lib.themeQuartz.withParams({
+        backgroundColor: 'var(--mn-surface)',
+        foregroundColor: 'var(--mn-text)',
+        headerBackgroundColor: 'var(--mn-surface-2)',
+        headerTextColor: 'var(--mn-text-2)',
+        borderColor: 'var(--mn-border)',
+        rowHoverColor: 'var(--mn-accent-soft)',
+        selectedRowBackgroundColor: 'var(--mn-accent-soft)',
+        oddRowBackgroundColor: 'var(--mn-surface)',
+        accentColor: 'var(--mn-accent)',
+        chromeBackgroundColor: 'var(--mn-surface-2)',
+        fontFamily: 'inherit',
+        fontSize: 14,
+        headerFontWeight: 600,
+        wrapperBorderRadius: 12,
+        rowHeight: 44,
+        headerHeight: 44,
+      });
+    }
+    const api = original(el, options, ...rest);
+    monthMode(el, options, api);
+    return api;
   };
+
+  // Tables with a column per month (JAN…DEC) show one month at a time on phones,
+  // with ‹ › to move between months.
+  const MONTHS = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC'];
+  const NAMES = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+  function monthMode(el, options, api) {
+    const fields = (options.columnDefs || []).map((c) => c.field);
+    if (!MONTHS.every((m) => fields.includes(m)) || !api) return;
+    let month = new Date().getMonth();
+    const pick = document.createElement('div');
+    pick.className = 'mn-month-pick';
+    pick.innerHTML = '<button type="button" aria-label="Previous month">‹</button><strong aria-live="polite"></strong><button type="button" aria-label="Next month">›</button>';
+    el.parentElement.insertBefore(pick, el);
+    const label = pick.querySelector('strong');
+    const phone = window.matchMedia('(max-width: 767.98px)');
+    // On phones keep: the first column (category), the chosen month, and one total.
+    const first = fields[0];
+    const total = fields.find((f) => /^total/i.test(f || ''));
+    const extras = fields.filter((f) => f && f !== first && f !== total && !MONTHS.includes(f));
+    function apply() {
+      const on = phone.matches;
+      el.parentElement.classList.toggle('mn-month-mode', on);
+      api.setColumnsVisible(MONTHS, !on);
+      if (extras.length) api.setColumnsVisible(extras, !on);
+      if (on) api.setColumnsVisible([MONTHS[month]], true);
+      label.textContent = NAMES[month];
+      if (on) api.sizeColumnsToFit && api.sizeColumnsToFit();
+    }
+    pick.children[0].addEventListener('click', () => { month = (month + 11) % 12; apply(); });
+    pick.children[2].addEventListener('click', () => { month = (month + 1) % 12; apply(); });
+    (phone.addEventListener ? phone.addEventListener.bind(phone, 'change') : phone.addListener.bind(phone))(apply);
+    apply();
+  }
   // The library's own createGrid can't be replaced, so pages get a thin wrapper around the library instead.
   window.agGrid = new Proxy(lib, { get: (target, key) => (key === 'createGrid' ? createGrid : target[key]) });
 })();

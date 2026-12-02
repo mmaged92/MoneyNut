@@ -179,3 +179,52 @@ def contact(request):
     return render(request, "contact.html")
 def privacy(request):
     return render(request, "privacy.html")
+
+# ---------- install on phone (progressive web app)
+from django.templatetags.static import static as static_url
+from django.http import JsonResponse as PlainJsonResponse
+
+
+def pwa_manifest(request):
+    prefix = request.META.get("HTTP_X_INGRESS_PATH", "")
+    return PlainJsonResponse({
+        "name": "MoneyNut",
+        "short_name": "MoneyNut",
+        "description": "Your private budget and spending tracker",
+        "start_url": prefix + "/expense/dashboard/",
+        "scope": prefix + "/",
+        "display": "standalone",
+        "background_color": "#F5F6F8",
+        "theme_color": "#0B6B53",
+        "icons": [
+            {"src": static_url("icons/icon-192.png"), "sizes": "192x192", "type": "image/png"},
+            {"src": static_url("icons/icon-512.png"), "sizes": "512x512", "type": "image/png"},
+            {"src": static_url("icons/icon-maskable-512.png"), "sizes": "512x512", "type": "image/png", "purpose": "maskable"},
+        ],
+    }, content_type="application/manifest+json")
+
+
+SERVICE_WORKER = """// MoneyNut service worker: lets the app install on phones.
+// Pages always come from the network (your data stays fresh); only the
+// fixed files (styles, scripts, icons) are cached for speed.
+const CACHE = 'mn-static-v1';
+self.addEventListener('install', (e) => self.skipWaiting());
+self.addEventListener('activate', (e) => e.waitUntil(
+  caches.keys().then((keys) => Promise.all(keys.filter((k) => k !== CACHE).map((k) => caches.delete(k))))
+    .then(() => self.clients.claim())));
+self.addEventListener('fetch', (e) => {
+  const url = new URL(e.request.url);
+  if (e.request.method !== 'GET' || url.origin !== location.origin || !url.pathname.includes('/static/')) return;
+  e.respondWith(caches.open(CACHE).then(async (cache) => {
+    const hit = await cache.match(e.request);
+    const fresh = fetch(e.request).then((res) => { if (res.ok) cache.put(e.request, res.clone()); return res; });
+    return hit || fresh;
+  }));
+});
+"""
+
+
+def service_worker(request):
+    response = HttpResponse(SERVICE_WORKER, content_type="application/javascript")
+    response["Cache-Control"] = "no-cache"
+    return response

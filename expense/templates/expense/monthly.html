@@ -8,16 +8,13 @@
 {% block content %}
 <span class="loader"></span>
 {% comment %} <div class ='main-content'> {% endcomment %}
-    <div class='row card-container'>
-        <div class = 'col-12'>
-            <div class = 'card-tv-1'>
-                <p class="heading " >Monthly View: {{Month}} {{ selected_year }} </p>
-                <div class="container justify-content-md-center">
-                    {% url 'monthly_view' as nav_url %}{% include "_period_nav.html" with show_month=True %}
-                </div>
-            </div>
-        </div>
-    </div>
+    <div class="mn-page-head">
+  <div>
+    <p class="mn-sub">Monthly report</p>
+    <h1>{{Month}} {{ selected_year }}</h1>
+  </div>
+  {% url 'monthly_view' as nav_url %}{% include "_period_nav.html" with show_month=True %}
+</div>
     <div class='row card-container'>
         <div class = 'col-12 card-mv-1'>
                 <div>
