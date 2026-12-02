@@ -284,25 +284,66 @@ def get_actual_calc(scope, year, month):
     return reports.annual_actual(scope, year)
 
 
-def annual_spentCalc(scope, year, month):
+
+def _picked(scope, kind, ident):
+    """Filters for one category or group picked on a chart (matched by name), or None for the total."""
+    if kind == 'category':
+        name = scope.categories().filter(id=ident).values_list('categories_name', flat=True).first()
+        if name:
+            return Q(category_id__categories_name=name), Q(category_id__categories_name=name)
+    elif kind == 'group':
+        name = scope.main_categories().filter(id=ident).values_list('category_name', flat=True).first()
+        if name:
+            return Q(main_category_id__category_name=name), Q(category_id__main_category_id__category_name=name)
+    return None
+
+
+def annual_choices(scope, year):
+    """Categories and groups with spending or a target in ``year``, for the chart picker."""
+    start, end = date(year, 1, 1), date(year, 12, 31)
+    spent = (trans.objects.filter(scope.tq, IO='expense', date__range=(start, end))
+             .exclude(category_id__categories_name__in=NOT_SPENDING))
+    cat_names = set(spent.values_list('category_id__categories_name', flat=True))
+    cat_names |= set(budget_target.objects.filter(scope.bq, year=year).values_list('category_id__categories_name', flat=True))
+    group_names = set(spent.values_list('main_category_id__category_name', flat=True))
+    group_names |= set(budget_target.objects.filter(scope.bq, year=year)
+                       .values_list('category_id__main_category_id__category_name', flat=True))
+    cats = [{"id": c.id, "label": c.categories_name, "kind": "category"}
+            for c in scope.categories().order_by('categories_name') if c.categories_name in cat_names]
+    groups = [{"id": g.id, "label": g.category_name, "kind": "group"}
+              for g in scope.main_categories().order_by('category_name') if g.category_name in group_names]
+    return {"categories": cats, "groups": groups}
+
+
+def annual_spentCalc(scope, year, month, kind=None, ident=None):
     actual_list = []
     for month_no in range(1,13):
         d_s = datetime(year,month_no,1)
         d_e = d_s + relativedelta(months=1) - timedelta(days=1)
         month_title = month_dict_add[month_no]
-        actual_spent = category_spent_sum(scope,None,d_s,d_e)
+        picked = _picked(scope, kind, ident) if kind else None
+        if picked:
+            actual_spent = round(trans.objects.filter(scope.tq, picked[0], IO='expense', date__range=(d_s, d_e))
+                                 .aggregate(t=Sum('amount'))['t'] or 0, 2)
+        else:
+            actual_spent = category_spent_sum(scope,None,d_s,d_e)
         actual_list.append({"label": month_title, "y":actual_spent})
     return actual_list
 
 
-def annual_targetCalc(scope, year, month):
+def annual_targetCalc(scope, year, month, kind=None, ident=None):
     target_list = []
     for month_no in range(1,13):
         month = month_dict[month_no]
         month_title = month_dict_add[month_no]
         d_s = datetime(year,month_no,1)
         d_e = d_s + relativedelta(months=1) - timedelta(days=1)
-        target = category_target_sum(scope,None,d_s,d_e)
+        picked = _picked(scope, kind, ident) if kind else None
+        if picked:
+            target = round(budget_target.objects.filter(scope.bq, picked[1], date__range=(d_s, d_e))
+                           .aggregate(t=Sum('target'))['t'] or 0, 2)
+        else:
+            target = category_target_sum(scope,None,d_s,d_e)
         target_list.append({"label": month_title, "y":target})
     return target_list  
 
@@ -724,14 +765,27 @@ def annual_actual_view(request):
 def annual_get_actual(request):
     return JsonResponse(get_actual_calc(get_scope(request), *selected_period(request)), safe=False)
 
+def _kind_id(request):
+    kind = request.GET.get('kind') if request.GET.get('kind') in ('category', 'group') else None
+    try:
+        ident = int(request.GET.get('id') or 0)
+    except ValueError:
+        ident = 0
+    return kind, ident
+
+
 @login_required
 def annual_spent(request):
-    return JsonResponse(annual_spentCalc(get_scope(request), *selected_period(request)), safe=False)
+    scope = get_scope(request)
+    if request.GET.get('choices'):
+        year, _ = selected_period(request)
+        return JsonResponse(annual_choices(scope, year))
+    return JsonResponse(annual_spentCalc(scope, *selected_period(request), *_kind_id(request)), safe=False)
     
     
 @login_required
 def annual_target(request):
-    return JsonResponse(annual_targetCalc(get_scope(request), *selected_period(request)), safe=False)
+    return JsonResponse(annual_targetCalc(get_scope(request), *selected_period(request), *_kind_id(request)), safe=False)
     
     
 @login_required

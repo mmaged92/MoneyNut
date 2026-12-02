@@ -224,3 +224,21 @@ class JointAccountTests(TestCase):
                     if r.status_code >= 400:
                         broken.append(f"{who}/{mode} {p} -> {r.status_code}")
         self.assertEqual(broken, [])
+
+
+    def test_yearly_chart_can_show_one_category_or_group(self):
+        spend(self.alice, self.joint, 80, "groceries")
+        spend(self.alice, self.joint, 50, "gas")
+        choices = self.a.get("/expense/annual_view/annual_spent/?choices=1").json()
+        names = [c["label"] for c in choices["categories"]]
+        self.assertIn("groceries", names)
+        self.assertIn("gas", names)
+        month = date.today().month - 1
+        total = self.a.get("/expense/annual_view/annual_spent/").json()[month]["y"]
+        self.assertEqual(total, 130)
+        g = next(c for c in choices["categories"] if c["label"] == "groceries")
+        one = self.a.get(f"/expense/annual_view/annual_spent/?kind=category&id={g['id']}").json()[month]["y"]
+        self.assertEqual(one, 80)
+        grp = choices["groups"][0]
+        r = self.a.get(f"/expense/annual_view/annual_target/?kind=group&id={grp['id']}")
+        self.assertEqual(len(r.json()), 12)
