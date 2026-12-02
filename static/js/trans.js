@@ -73,7 +73,6 @@ async function description_update(new_value, transaction_id) {
   }
 
   const result = await response.json();
-  console.log(result);
   window.location.reload();
 }
 
@@ -95,7 +94,6 @@ async function date_update(new_value, transaction_id) {
   }
 
   const result = await response.json();
-  console.log(result);
   window.location.reload();
 }
 
@@ -117,7 +115,6 @@ async function amount_update(new_value, transaction_id) {
   }
 
   const result = await response.json();
-  console.log(result);
   window.location.reload();
 }
 
@@ -139,7 +136,6 @@ async function IO_update(new_value, transaction_id) {
   }
 
   const result = await response.json();
-  console.log(result);
   window.location.reload();
 }
 
@@ -161,7 +157,6 @@ async function category_update_trans(new_value, category_id, transaction_id) {
   }
 
   const result = await response.json();
-  console.log(result);
   window.location.reload();
 }
 
@@ -183,7 +178,6 @@ async function account_update(new_value, Account_id, transaction_id) {
   }
 
   const result = await response.json();
-  console.log(result);
   window.location.reload();
 }
 
@@ -206,7 +200,6 @@ async function confirm_delete(transaction_id) {
   }
 
   const result = await response.json();
-  console.log(result);
   window.location.reload();
 }
 
@@ -332,13 +325,11 @@ document.getElementById('deletealltrans').addEventListener('click', () => {
   const selectedData = gridApi
     .getSelectedRows()
     .map((row) => row.transaction_id);
-  console.log(selectedData);
   confirm_delete(selectedData);
 });
 
 document.getElementById('reloadpage').addEventListener('click', async () => {
   refresh_page();
-  console.log('re');
 });
 
 async function refresh_page() {

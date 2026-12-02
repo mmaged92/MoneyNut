@@ -10,7 +10,6 @@ async function category_view_send(category_view) {
       body: JSON.stringify({ category_view }),
     },
   );
-  console.log(category_view);
   window.location.reload();
 }
 // const categoryselector = document.getElementById('categoryselector')
@@ -44,7 +43,6 @@ async function fetchData() {
       throw new Error(`HTTP error! status: ${response.status}`);
     }
     const Data = await response.json();
-    console.log(Data);
     return Data;
   } catch (error) {
     console.error('Error fetching data:', error);
@@ -134,7 +132,7 @@ async function initGrid() {
     gridApi.setGridOption('rowData', Data);
   });
 
-  var chartbar = new CanvasJS.Chart('chartContainerbar', {
+  var chartbar = new MNChart('chartContainerbar', {
     animationEnabled: true,
     exportEnabled: true,
     height: 400,
@@ -162,7 +160,7 @@ async function initGrid() {
   });
   chartbar.render();
 
-  var chart = new CanvasJS.Chart('chartContainer', {
+  var chart = new MNChart('chartContainer', {
     exportEnabled: true,
     animationEnabled: true,
     title: {
@@ -185,7 +183,7 @@ async function initGrid() {
   });
   chart.render();
 
-  var chartbardaily = new CanvasJS.Chart('chartContainerbardaily', {
+  var chartbardaily = new MNChart('chartContainerbardaily', {
     animationEnabled: true,
     theme: 'light2', // "light1", "light2", "dark1", "dark2"
     title: {
@@ -209,7 +207,7 @@ async function initGrid() {
   });
   chartbardaily.render();
 
-  var chartspentVSTarget = new CanvasJS.Chart('chartspentVSTarget', {
+  var chartspentVSTarget = new MNChart('chartspentVSTarget', {
     animationEnabled: true,
     theme: 'light2', // "light1", "light2", "dark1", "dark2"
     title: {
@@ -231,7 +229,7 @@ async function initGrid() {
   });
   chartspentVSTarget.render();
 
-  var chartIncomeVSSpent = new CanvasJS.Chart('chartIncomeVSSpent', {
+  var chartIncomeVSSpent = new MNChart('chartIncomeVSSpent', {
     animationEnabled: true,
     theme: 'light2', // "light1", "light2", "dark1", "dark2"
     title: {
@@ -253,7 +251,7 @@ async function initGrid() {
   });
   chartIncomeVSSpent.render();
 
-  var chartSavingVSTargetSaving = new CanvasJS.Chart(
+  var chartSavingVSTargetSaving = new MNChart(
     'chartSavingVSTargetSaving',
     {
       theme: 'light2', // "light1", "light2", "dark1", "dark2"
@@ -277,7 +275,7 @@ async function initGrid() {
   );
   chartSavingVSTargetSaving.render();
 
-  var chartBalance = new CanvasJS.Chart('chartContainerBalance', {
+  var chartBalance = new MNChart('chartContainerBalance', {
     animationEnabled: true,
     exportEnabled: true,
     title: {
@@ -286,15 +284,13 @@ async function initGrid() {
     },
     axisY: {
       title: 'Amount ($)',
-      prefix: '$',
-      suffix: 'k',
       lineThickness: 0,
       includeZero: true,
     },
     data: [
       {
         type: 'stepLine',
-        yValueFormatString: '#,##0k',
+        yValueFormatString: '#,##0.00$',
         markerSize: 5,
         dataPoints: balance_data,
       },

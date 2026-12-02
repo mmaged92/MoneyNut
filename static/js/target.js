@@ -43,7 +43,6 @@ async function confirm_delete_target(target_id) {
   // console.log(input)
   const isConfirmed = confirm('are you sure?');
   if (!isConfirmed) return;
-  console.log(target_id);
   // const reqBody = {keyword_id}
 
   const response = await fetch(
@@ -236,6 +235,5 @@ initGrid();
 
 document.getElementById('deletealltarget').addEventListener('click', () => {
   const selectedData = gridApi.getSelectedRows().map((row) => row.target_id);
-  console.log(selectedData);
   confirm_delete_target(selectedData);
 });

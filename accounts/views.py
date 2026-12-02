@@ -155,8 +155,6 @@ def update_banks(request):
         data = json.loads(request.body)
         newvalue = data.get('newValue')
         Bank_id = data.get('Bank_id')
-        print(newvalue)
-        print(Bank_id)
         update = Bank.objects.get(user_id=user,id=Bank_id)
         update.Bank = newvalue
         update.save()
@@ -169,7 +167,6 @@ def delete_banks(request):
     if request.method == 'DELETE':
         data = json.loads(request.body)
         Bank_id = data.get('BanK_id')
-        print(Bank_id)
         try:
             update = Bank.objects.get(user_id=user,id=Bank_id)
             update.delete()
@@ -212,8 +209,6 @@ def accountname_update(request):
         data = json.loads(request.body)
         newvalue = data.get('newValue')
         account_id = data.get('account_id')
-        print(newvalue)
-        print(account_id)
         update = Accounts.objects.get(user_id=user,id=account_id)
         update.account_name = newvalue
         update.save()
@@ -227,8 +222,6 @@ def accounttype_update(request):
         data = json.loads(request.body)
         newvalue = data.get('newValue')
         account_id = data.get('account_id')
-        print(newvalue)
-        print(account_id)
         update = Accounts.objects.get(user_id=user,id=account_id)
         update.account_type = newvalue
         update.save()
@@ -242,8 +235,6 @@ def accountnumber_update(request):
         data = json.loads(request.body)
         newvalue = data.get('newValue')
         account_id = data.get('account_id')
-        print(newvalue)
-        print(account_id)
         update = Accounts.objects.get(user_id=user,id=account_id)
         update.account_number = newvalue
         update.save()
@@ -257,8 +248,6 @@ def accountbalancestart_update(request):
         data = json.loads(request.body)
         newvalue = data.get('newValue')
         account_id = data.get('account_id')
-        print(newvalue)
-        print(account_id)
         update = Accounts.objects.get(user_id=user,id=account_id)
         update.Starting_balance = newvalue
         update.save()
@@ -272,8 +261,6 @@ def accountbalance_update(request):
         data = json.loads(request.body)
         newvalue = data.get('newValue')
         account_id = data.get('account_id')
-        print(newvalue)
-        print(account_id)
         update = Accounts.objects.get(user_id=user,id=account_id)
         update.Balance = newvalue
         update.save()
@@ -287,17 +274,14 @@ def account_date_update(request):
         data = json.loads(request.body)
         newvalue = data.get('newValue')
         account_id = data.get('account_id')
-        print(newvalue)
         # newvalue = datetime.strptime(newvalue, "%Y-%m-%dT%H:%M:%S.%fZ")
         # new_date = newvalue.strftime("%Y-%m-%d")
         # print(new_date)
-        print(account_id)
         if newvalue == "" or newvalue == None:
             newvalue = None
         update = Accounts.objects.get(user_id=user,id=account_id)
         update.Starting_balance_date = newvalue
         update.save()
-        print(update.Starting_balance_date)
         return JsonResponse({'status': 'updated','newValue':newvalue})
     return JsonResponse({"error":"invalid method"})
 
@@ -308,8 +292,6 @@ def bank_update(request):
         data = json.loads(request.body)
         newvalue = data.get('newValue')
         account_id = data.get('account_id')
-        print(newvalue)
-        print(account_id)
         bankNew = Bank.objects.get(user_id=user,Bank=newvalue)
         update = Accounts.objects.get(user_id=user,id=account_id)
         update.Bank = bankNew

@@ -7,7 +7,6 @@ async function fetchData() {
       throw new Error(`HTTP error! status: ${response.status}`);
     }
     const Data = await response.json();
-    console.log(Data);
     return Data;
   } catch (error) {
     console.error('Error fetching data:', error);
@@ -71,7 +70,7 @@ async function initGrid() {
     gridApi.setGridOption('rowData', Data);
   });
 
-  var chartTvsEI = new CanvasJS.Chart('chartTargetvsIncomevsSaving', {
+  var chartTvsEI = new MNChart('chartTargetvsIncomevsSaving', {
     exportEnabled: true,
     animationEnabled: true,
     title: {

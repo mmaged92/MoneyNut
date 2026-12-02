@@ -17,7 +17,6 @@ async function confirm_delete(keyword_id) {
   }
 
   const result = await response.json();
-  console.log(result);
   window.location.reload();
 }
 
@@ -161,6 +160,5 @@ initGrid();
 
 document.getElementById('deleteall').addEventListener('click', () => {
   const selectedData = gridApi.getSelectedRows().map((row) => row.keyword_id);
-  console.log(selectedData);
   confirm_delete(selectedData);
 });

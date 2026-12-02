@@ -267,7 +267,6 @@ def user_update(request):
             update_value = User.objects.get(username=username)
             update_value.last_name = last_name_data
             update_value.save()
-            print(last_name_data)
 
         if email:
             update_value = User.objects.get(username=username)

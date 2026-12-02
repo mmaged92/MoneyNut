@@ -40,7 +40,6 @@ async function confirm_delete_account(account_id) {
   }
 
   const result = await response.json();
-  console.log(result);
   window.location.reload();
 }
 
@@ -289,7 +288,6 @@ document.addEventListener('change', () => {
   const account_number = document.getElementById('account_number');
   const account_number_l = document.getElementById('account_number_l');
 
-  console.log(account_type);
   if (
     account_type == 'Saving' ||
     account_type == 'Chequing' ||

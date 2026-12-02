@@ -1,5 +1,6 @@
 {% extends "layout.html" %}
 {% load humanize %}
+{% load static %}
 
 {% block title %}Insights & bills{% endblock %}
 
@@ -80,15 +81,15 @@
 {% endblock %}
 
 {% block extra_scripts %}
-<script src="https://cdn.canvasjs.com/canvasjs.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.js"></script>
+<script src="{% static 'js/mncharts.js' %}"></script>
 <script>
   window.addEventListener('load', () => {
-    if (!window.CanvasJS) return;
+    if (!window.MNChart) return;
     const points = JSON.parse(document.getElementById('trend-data').textContent);
-    new CanvasJS.Chart('trendChart', {
+    new MNChart('trendChart', {
       animationEnabled: true,
-      axisY: { prefix: '$' },
-      data: [{ type: 'line', markerSize: 6, yValueFormatString: '$#,##0.00', dataPoints: points }],
+      data: [{ type: 'line', markerSize: 6, yValueFormatString: '#,##0.00$', dataPoints: points }],
     }).render();
   });
 </script>

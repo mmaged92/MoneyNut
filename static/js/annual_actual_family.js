@@ -42,7 +42,6 @@ async function fetchData() {
       throw new Error(`HTTP error! status: ${response.status}`);
     }
     const Data = await response.json();
-    console.log(Data);
     return Data;
   } catch (error) {
     console.error('Error fetching data:', error);
@@ -94,7 +93,6 @@ async function fetchAnnualBalanceData() {
     window.moneyNutUrl('/family/annual_view/balance_track_annual/'),
   );
   const Data = await response.json();
-  console.log(Data);
   return Data;
 }
 
@@ -135,7 +133,7 @@ async function initGrid() {
     gridApi.setGridOption('rowData', Data);
   });
 
-  var chartTvsS = new CanvasJS.Chart('chartContainer', {
+  var chartTvsS = new MNChart('chartContainer', {
     exportEnabled: true,
     animationEnabled: true,
     title: {
@@ -191,7 +189,7 @@ async function initGrid() {
   });
   chartTvsS.render();
 
-  var chartSaving = new CanvasJS.Chart('chartContainerSaving', {
+  var chartSaving = new MNChart('chartContainerSaving', {
     exportEnabled: true,
     animationEnabled: true,
     title: {
@@ -240,7 +238,7 @@ async function initGrid() {
   });
   chartSaving.render();
 
-  var chartBalance = new CanvasJS.Chart('chartContainerBalance', {
+  var chartBalance = new MNChart('chartContainerBalance', {
     theme: 'light1', // "light1", "ligh2", "dark1", "dark2"
     animationEnabled: true,
     title: {
@@ -248,8 +246,6 @@ async function initGrid() {
     },
     axisY: {
       title: 'Amount ($)',
-      prefix: '$',
-      suffix: 'k',
       lineThickness: 0,
       includeZero: true,
     },
@@ -259,7 +255,7 @@ async function initGrid() {
         indexLabel: '{y}',
         indexLabelFontColor: '#EEEEEE',
         indexLabelPlacement: 'inside',
-        yValueFormatString: '#,##0k',
+        yValueFormatString: '#,##0.00$',
         dataPoints: annual_balance,
       },
     ],

@@ -19,7 +19,6 @@ async function confirm_delete_income(income_id) {
   // console.log(input)
   const isConfirmed = confirm('are you sure?');
   if (!isConfirmed) return;
-  console.log(income_id);
   // const reqBody = {keyword_id}
 
   const response = await fetch(
@@ -183,6 +182,5 @@ initGrid();
 
 document.getElementById('deleteallincomes').addEventListener('click', () => {
   const selectedData = gridApi.getSelectedRows().map((row) => row.income_id);
-  console.log(selectedData);
   confirm_delete_income(selectedData);
 });

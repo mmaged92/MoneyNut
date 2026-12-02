@@ -279,7 +279,6 @@ def trans_add(request):
 
 @login_required
 def trans_edit(request):
-    print(request)
     return JsonResponse({}, status=405)
 
 @login_required
@@ -645,7 +644,7 @@ def keyword_insert(request):
             if not categorization.objects.filter(user_id=user,keyword=keyword, category_id = category_id).exists():    
                 categorization.objects.create(user_id=user,keyword=keyword, category_id = category_id,family_id=family_id)
         else:
-            print("error") # insert message error
+            pass
 
 
         
@@ -697,11 +696,8 @@ def keyword_delete(request):
 def keyword_update(request):
     if request.method == 'PUT':
         data = json.loads(request.body)
-        print(data)
         keyword_id = data.get('keyword_id')
         new_value = data.get('new_value')
-        print(keyword_id)
-        print(new_value)
 
         category_update = get_object_or_404(categorization, user_id=request.user, id=keyword_id)
         category_update.keyword = new_value
@@ -754,7 +750,6 @@ def refresh_categorization(request):
 @login_required
 def file_mapping(request):
     if request.method == 'POST':
-        print("HERE")
         data = json.loads(request.body)
         Date_column_name = data.get('Date_column_name')
         Description_column_name = data.get('Description_column_name')

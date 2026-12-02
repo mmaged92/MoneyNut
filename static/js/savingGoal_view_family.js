@@ -3,14 +3,13 @@ async function fetchData() {
     window.moneyNutUrl('/family/saving_goal_progress_family/'),
   );
   const Data = await response.json();
-  console.log(Data);
   return Data;
 }
 
 async function initGrid() {
   const Data_goal = await fetchData();
 
-  var chart = new CanvasJS.Chart('chartContainerf', {
+  var chart = new MNChart('chartContainerf', {
     animationEnabled: true,
     title: {
       text: 'Goal Progress',

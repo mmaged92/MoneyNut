@@ -18,7 +18,6 @@ async function confirm_delete_saving(target_id) {
   // console.log(input)
   const isConfirmed = confirm('are you sure?');
   if (!isConfirmed) return;
-  console.log(target_id);
   // const reqBody = {keyword_id}
 
   const response = await fetch(window.moneyNutUrl('/saving/delete_saving'), {
@@ -165,6 +164,5 @@ document.getElementById('deletealltarget').addEventListener('click', () => {
   const selectedData = gridApi
     .getSelectedRows()
     .map((row) => row.saving_target_id);
-  console.log(selectedData);
   confirm_delete_saving(selectedData);
 });

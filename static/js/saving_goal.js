@@ -19,7 +19,6 @@ async function confirm_delete_goal(goal_id) {
   // console.log(input)
   const isConfirmed = confirm('are you sure?');
   if (!isConfirmed) return;
-  console.log(goal_id);
   // const reqBody = {keyword_id}
 
   const response = await fetch(window.moneyNutUrl('/saving/goal/delete_goal'), {
@@ -182,6 +181,5 @@ initGrid();
 
 document.getElementById('deleteallgoals').addEventListener('click', () => {
   const selectedData = gridApi.getSelectedRows().map((row) => row.goal_id);
-  console.log(selectedData);
   confirm_delete_goal(selectedData);
 });

@@ -418,15 +418,11 @@ def fixed_fees_remaining_calc(user,year, month_no):
     day = date_today.day
     date_today = datetime(year,month,day) 
     fixed_fees_remaining = 0
-    print(date_today)
     for category in categories:
-        print(category.categories_name)
         category_spent_total = trans.objects.aggregate(total=Sum('amount', filter=Q(user_id=user, date__range=(d_s, d_e),category_id=category)))['total'] or 0
         # category_target = budget_target.objects.aggregate(total=Sum('target',filter=Q(user_id=user,category_id=category,date__range=(d_s, d_e))))['total'] or 0 
         if date_today < d_e or category_spent_total== 0:
             fixed_fees_remaining +=budget_target.objects.aggregate(total=Sum('target',filter=Q(user_id=user,category_id=category,date__range=(date_today, d_e))))['total'] or 0 
-        print(date_today)
-        print(fixed_fees_remaining)
     sympol = "$"  
     return f"{fixed_fees_remaining:,.2f}{sympol}"
 
@@ -511,7 +507,6 @@ def this_month_trans_calc(user,date):
     
     Transactions = trans.objects.filter(user_id=user,date__range=(d_s,d_e))
     for transaction in Transactions:
-        print(transaction.date,transaction.description,transaction.amount,transaction.category_id.categories_name,transaction.IO)
         Trans_list.append({"Date":transaction.date,"Description":transaction.description,"Amount":transaction.amount
                             ,"Category":transaction.category_id.categories_name,"In/Out":transaction.IO})   
     return Trans_list
@@ -583,7 +578,6 @@ def monthly_view(request):
 
 def Expected_income_calc(user, year, month):
     Expected_income_list =[]      
-    print(year) 
     for month_no in range(1,13):
         d_s = datetime(year,month_no,1)
         d_e = d_s + relativedelta(months=1) - timedelta(days=1) 
@@ -917,7 +911,6 @@ def Target_status(goal_due_date,today_date,goal_created_on,Remaining,goal_target
     else:
         days_to_target = (goal_due_date - goal_created_on).days 
         days_to_ramaining = (goal_due_date - today_date).days
-        print(days_to_target,days_to_ramaining)
         if Remaining/days_to_ramaining > goal_target/days_to_target:
             target_status = "Not on Track"
         else:

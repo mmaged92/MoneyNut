@@ -10,7 +10,6 @@ async function fetchData() {
 async function confirm_delete_bank(BanK_id) {
   // console.log(input)
   const isConfirmed = confirm('are you sure?');
-  console.log(BanK_id);
   if (!isConfirmed) return;
 
   // const reqBody = {keyword_id}
@@ -30,7 +29,6 @@ async function confirm_delete_bank(BanK_id) {
   }
 
   const result = await response.json();
-  console.log(result);
   window.location.reload();
 }
 
