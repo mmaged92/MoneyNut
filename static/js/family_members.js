@@ -19,7 +19,6 @@ async function delete_member(id, invite_id) {
   // console.log(input)
   const isConfirmed = confirm('are you sure?');
   if (!isConfirmed) return;
-  console.log(id);
 
   const response = await fetch(
     window.moneyNutUrl('/family/remove_family_member/'),

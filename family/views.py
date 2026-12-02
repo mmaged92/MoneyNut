@@ -1040,7 +1040,6 @@ def annual_actual_view_fam(request):
         "selected_year": year,
         "isfamily":True
     }  
-    print("I am here", year)
     return render(request, 'family/annually_actual_family.html', context)
 
 

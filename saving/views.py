@@ -30,7 +30,6 @@ def saving_target_insert(user,freq, saving_amount, start_date, date_end):
     else:
         family_id = None
     if freq == "monthly":
-        print(freq)
         while(date<=date_end):
             year = date.year
             month = date.month
@@ -51,7 +50,6 @@ def saving_target_insert(user,freq, saving_amount, start_date, date_end):
 
     
     elif freq == "bi-weekly":
-        print(freq)
         while(date<date_end):
             year = date.year
             month = date.month
@@ -60,7 +58,6 @@ def saving_target_insert(user,freq, saving_amount, start_date, date_end):
                 SavingTarget.objects.create(user_id=user,frequency= freq, month=month,year=year,Saving_target=saving_amount,date=date,family_id=family_id)
             date = date + timedelta(days=14)
     elif freq == "semi-monthly":
-        print(freq)
         while(date<date_end):
             year = date.year
             month = date.month
@@ -141,7 +138,6 @@ def delete_saving(request):
     if request.method == 'DELETE':
         data = json.loads(request.body)
         saving_target_id = data.get('target_id')
-        print(saving_target_id)
         try:
             update = SavingTarget.objects.get(user_id=user,id=saving_target_id)
             update.delete()
@@ -161,9 +157,7 @@ def saving_target_update(request):
         data = json.loads(request.body)
         newValue = data.get('newValue')
         saving_target_id = data.get('saving_target_id')
-        print(newValue)
         update = SavingTarget.objects.get(user_id=user,id=saving_target_id)
-        print(update)
         update.Saving_target = newValue
         update.save()
         return JsonResponse({'status':'updated','newValue':newValue})
@@ -214,7 +208,6 @@ def income_insert(user,freq, amount, start_date, date_end):
     else:
         family_id = None
     if freq == "monthly":
-        print(freq)
         while(date<=date_end):
             year = date.year
             month = date.month
@@ -234,7 +227,6 @@ def income_insert(user,freq, amount, start_date, date_end):
             date = date + relativedelta(years=1)
         return redirect("income_view")
     elif freq == "bi-weekly":
-        print(freq)
         while(date<date_end):
             year = date.year
             month = date.month
@@ -245,7 +237,6 @@ def income_insert(user,freq, amount, start_date, date_end):
 
         return redirect("income_view")
     elif freq == "semi-monthly":
-        print(freq)
         while(date<date_end):
             year = date.year
             month = date.month
@@ -356,9 +347,7 @@ def income_update(request):
         data = json.loads(request.body)
         newValue = data.get('newValue')
         income_id = data.get('income_id')
-        print(newValue)
         update = expectedIncome.objects.get(user_id=user,id=income_id)
-        print(update)
         update.Expected_income = newValue
         update.save()
         return JsonResponse({'status':'updated','newValue':newValue})

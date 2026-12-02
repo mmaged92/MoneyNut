@@ -11,8 +11,6 @@ document.getElementById('sumbit_button').addEventListener('click', () => {
   const Region = document.getElementById('Region').value;
   const ZPC = document.getElementById('ZPC').value;
   const email = document.getElementById('email').value;
-  console.log(GENDER);
-  console.log(last_name_data);
   User_date_update(
     first_name_data,
     last_name_data,
@@ -61,9 +59,7 @@ async function User_date_update(
       email,
     }),
   });
-  console.log(last_name_data);
   const data = await response.json();
-  console.log(data);
   const messageDiv = document.getElementById('message');
   messageDiv.classList.remove('d-none'); // shows the div
   messageDiv.classList.add('show'); // triggers Bootstrap fade-in

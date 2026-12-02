@@ -207,7 +207,6 @@ def fixed_fees_update(request):
     if request.method == 'PUT':
         data = json.loads(request.body)
         newValue = data.get('new_value')
-        print(newValue)
         
         category_id = data.get('category_id')
         update = categories_table.objects.get(user_id=user,id=category_id)
@@ -274,7 +273,6 @@ def target_insert(request):
 
         category = categories_table.objects.get(user_id=user,categories_name=category)     
         if freq == "monthly":
-            print(freq)
             while(date<=date_end):
                 year = date.year
                 month=date.month
@@ -295,7 +293,6 @@ def target_insert(request):
                 date = date + relativedelta(years=1)
             return redirect("target_insert")  
         elif freq == "bi-weekly":
-            print(freq)
             while(date<date_end):
                 year = date.year
                 month=date.month
@@ -320,7 +317,6 @@ def target_delete(request):
     if request.method == 'DELETE':
         data = json.loads(request.body)
         target_id = data.get('target_id')
-        print(target_id)
         ids = target_id if isinstance(target_id, list) else [target_id]
         budget_target.objects.filter(user_id=request.user, id__in=ids).delete()
         return redirect('target_insert')
@@ -431,7 +427,6 @@ def main_category_add(request):
     if request.method == 'PUT':
         data = json.loads(request.body)
         newCategory = data.get('newCategory')
-        print(data)
         if not main_category.objects.filter(user_id=user,category_name__iexact=newCategory).exists():
             main_category.objects.create(user_id=user,category_name=newCategory)
             return redirect('category_add')

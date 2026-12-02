@@ -3,7 +3,6 @@ async function fetchTotalSpent() {
     window.moneyNutUrl('/expense/dashboard/total_spent'),
   );
   const Data = await response.json();
-  console.log(Data);
   document.getElementById('total-spent').innerText = Data;
   return Data;
 }
@@ -13,7 +12,6 @@ async function fetchTotalBalance() {
     window.moneyNutUrl('/expense/dashboard/current_balance'),
   );
   const Data = await response.json();
-  console.log(Data);
   document.getElementById('current-balance').innerText = Data;
   return Data;
 }
@@ -23,7 +21,6 @@ async function fetchTotalremaining() {
     window.moneyNutUrl('/expense/dashboard/fixed_fees_remaining'),
   );
   const Data = await response.json();
-  console.log(Data);
   document.getElementById('fixed-fees-remaining').innerText = Data;
   return Data;
 }
@@ -33,7 +30,6 @@ async function fetchStatus() {
     window.moneyNutUrl('/expense/dashboard/this_month_status'),
   );
   const Data = await response.json();
-  console.log(Data);
   document.getElementById('budget-status').innerText = Data;
   return Data;
 }
@@ -43,7 +39,6 @@ async function fetchSpent() {
     window.moneyNutUrl('/expense/dashboard/spent_trend'),
   );
   const Data = await response.json();
-  console.log(Data);
   return Data;
 }
 async function fetchSpentPercentage() {
@@ -51,7 +46,6 @@ async function fetchSpentPercentage() {
     window.moneyNutUrl('/expense/dashboard/this_month_spent_percentage'),
   );
   const Data = await response.json();
-  console.log(Data);
   return Data;
 }
 
@@ -60,7 +54,6 @@ async function fetchTransData() {
     window.moneyNutUrl('/expense/dashboard/this_month_trans'),
   );
   const Data = await response.json();
-  console.log(Data);
   return Data;
 }
 
@@ -71,7 +64,6 @@ async function fetchsubcatData() {
     ),
   );
   const Data = await response.json();
-  console.log(Data);
   return Data;
 }
 async function fetchsubcatDataInverse() {
@@ -81,7 +73,6 @@ async function fetchsubcatDataInverse() {
     ),
   );
   const Data = await response.json();
-  console.log(Data);
   return Data;
 }
 
@@ -97,7 +88,7 @@ async function initGrid() {
   const Subcat_spent = await fetchsubcatData();
   const Subcat_spent_inverse = await fetchsubcatDataInverse();
 
-  var chart = new CanvasJS.Chart('chartContainer', {
+  var chart = new MNChart('chartContainer', {
     animationEnabled: true,
     responsive: true,
     theme: 'light2',
@@ -126,7 +117,6 @@ async function initGrid() {
       verticalAlign: 'bottom',
       horizontalAlign: 'left',
       dockInsidePlotArea: true,
-      itemclick: toogleDataSeries,
     },
     data: [
       {
@@ -140,7 +130,7 @@ async function initGrid() {
   });
   chart.render();
 
-  var chartPie = new CanvasJS.Chart('chartContainerPie', {
+  var chartPie = new MNChart('chartContainerPie', {
     animationEnabled: true,
     responsive: true,
     title: {
@@ -164,7 +154,7 @@ async function initGrid() {
   });
   chartPie.render();
 
-  var chartbar = new CanvasJS.Chart('chartContainerBar', {
+  var chartbar = new MNChart('chartContainerBar', {
     animationEnabled: true,
     responsive: true,
     theme: 'light2', //"light1", "dark1", "dark2"
@@ -225,15 +215,6 @@ async function initGrid() {
 }
 initGrid();
 
-function toogleDataSeries(e) {
-  if (typeof e.dataSeries.visible === 'undefined' || e.dataSeries.visible) {
-    e.dataSeries.visible = false;
-  } else {
-    e.dataSeries.visible = true;
-  }
-  chart.render();
-}
-
 window.addEventListener('load', function () {
   const loaderContainer = document.querySelector('.loader');
   // const content = document.querySelector('.main-content');
@@ -243,11 +224,6 @@ window.addEventListener('load', function () {
   }, 1000);
 });
 
-window.addEventListener('resize', function () {
-  if (chart) chart.render();
-  if (chartPie) chartPie.render();
-  if (chartBar) chartBar.render();
-});
 
 
 // ---------- spending breakdown, trend filter, slice details

@@ -8,7 +8,6 @@ async function fetchmaincategories() {
     window.moneyNutUrl('/target/main_category_get/'),
   );
   const category_list = await response.json();
-  console.log(category_list);
   return category_list;
 }
 
@@ -17,7 +16,6 @@ async function fetchmaincategorieslist() {
     window.moneyNutUrl('/target/main_category_get_list/'),
   );
   const category_list = await response.json();
-  console.log(category_list);
   return category_list;
 }
 
@@ -87,7 +85,6 @@ async function category_update_cat(new_value, category_id) {
 }
 
 async function fixed_fees_update(new_value, category_id) {
-  console.log(new_value);
   const response = await fetch(
     window.moneyNutUrl('/target/fixed_fees_update/'),
     {
@@ -104,7 +101,6 @@ async function fixed_fees_update(new_value, category_id) {
   }
 
   const result = await response.json();
-  console.log(result);
   const rowNode = gridOptions.api.getRowNode(String(category_id));
   if (rowNode) {
     rowNode.setDataValue('fixed_fees', result.new_value);
@@ -130,7 +126,6 @@ async function confirm_delete(category_id) {
   }
 
   const result = await response.json();
-  console.log(result);
   window.location.reload();
 }
 
@@ -156,7 +151,6 @@ async function main_confirm_delete(category_id) {
   }
 
   const result = await response.json();
-  console.log(result);
   window.location.reload();
 }
 
@@ -284,7 +278,6 @@ initGrid();
 
 document.getElementById('deleteallcategory').addEventListener('click', () => {
   const selectedData = gridApi.getSelectedRows().map((row) => row.category_id);
-  console.log(selectedData);
   confirm_delete(selectedData);
 });
 
@@ -294,7 +287,6 @@ document
     const selectedData = gridApiMainCategories
       .getSelectedRows()
       .map((row) => row.category_id);
-    console.log(selectedData);
     main_confirm_delete(selectedData);
   });
 
@@ -311,7 +303,6 @@ async function submitmaincategory(newCategory) {
       body: JSON.stringify({ newCategory }),
     },
   );
-  console.log(newCategory);
   window.location.reload();
 }
 

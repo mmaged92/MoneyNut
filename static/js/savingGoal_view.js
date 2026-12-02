@@ -9,7 +9,7 @@ async function fetchData() {
 async function initGrid() {
   const Data_goal = await fetchData();
 
-  var chart = new CanvasJS.Chart('chartContainer', {
+  var chart = new MNChart('chartContainer', {
     animationEnabled: true,
     title: {
       text: 'Goal Progress',
