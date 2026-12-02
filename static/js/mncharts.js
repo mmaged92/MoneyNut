@@ -106,7 +106,10 @@
 
     if (o.height) this.container.style.height = o.height + 'px';
     if (!this.container.style.position) this.container.style.position = 'relative';
-    if (!hasAnyValue(series)) { showEmpty(this.container, o); return; }
+    // A "spent vs target" chart is empty when nothing is spent yet, even
+    // though the remaining-target series has values.
+    var measured = series.some(function (s) { return s.type === 'stackedBar100'; }) ? series.slice(0, 1) : series;
+    if (!hasAnyValue(measured)) { showEmpty(this.container, o); return; }
     var canvas = this.container.querySelector('canvas.mn-chart');
     if (!canvas) {
       this.container.innerHTML = '';
