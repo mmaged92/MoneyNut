@@ -137,7 +137,7 @@ async function initGrid() {
     exportEnabled: true,
     animationEnabled: true,
     title: {
-      text: 'Monthly Target Vs Spent Vs Income',
+      text: 'Annually: Target vs Spent vs Income',
     },
     axisX: {},
     axisY: {
@@ -188,6 +188,8 @@ async function initGrid() {
     ],
   });
   chartTvsS.render();
+  window.mnYearChart = chartTvsS;
+  window.mnYearIncome = income_data;
 
   var chartSaving = new MNChart('chartContainerSaving', {
     exportEnabled: true,
@@ -298,3 +300,34 @@ window.addEventListener('load', function () {
     // content.style.display = 'block';
   }, 1000);
 });
+
+
+// ---------- Total / one category / one group on the "Annually" chart
+(async function yearPicker() {
+  const pick = document.getElementById('mnYearPick');
+  if (!pick) return;
+  const res = await fetch(window.moneyNutUrl('/expense/annual_view/annual_spent/?choices=1'));
+  const { categories, groups } = res.ok ? await res.json() : { categories: [], groups: [] };
+  for (const [list, id] of [[categories, 'mnYearCats'], [groups, 'mnYearGroups']]) {
+    const box = document.getElementById(id);
+    for (const item of list) box.appendChild(new Option(item.label, `${item.kind}:${item.id}`));
+  }
+  pick.addEventListener('change', async () => {
+    const chart = window.mnYearChart;
+    if (!chart) return;
+    const [kind, id] = (pick.value || ':').split(':');
+    const q = kind ? `?kind=${kind}&id=${id}` : '';
+    const [spent, target] = await Promise.all([
+      fetch(window.moneyNutUrl(`/expense/annual_view/annual_spent/${q}`)).then((r) => r.json()),
+      fetch(window.moneyNutUrl(`/expense/annual_view/annual_target/${q}`)).then((r) => r.json()),
+    ]);
+    chart.options.data[0].dataPoints = target;
+    chart.options.data[1].dataPoints = spent;
+    // Income only makes sense against total spending.
+    chart.options.data[2].dataPoints = kind ? [] : window.mnYearIncome;
+    chart.options.data[2].showInLegend = !kind;
+    const name = pick.value ? pick.selectedOptions[0].text : '';
+    chart.options.title.text = name ? `Annually: ${name} target vs spent` : 'Annually: Target vs Spent vs Income';
+    chart.render();
+  });
+})();

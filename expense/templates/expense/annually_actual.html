@@ -24,6 +24,14 @@
 </div>
 <div class='row card-container '>
     <div class = 'col-12 card-av-all'>
+            <div class="d-flex justify-content-end align-items-center gap-2 mb-2">
+                <label for="mnYearPick" class="small text-muted mb-0">Show</label>
+                <select id="mnYearPick" class="form-select form-select-sm w-auto">
+                    <option value="">Total</option>
+                    <optgroup label="Categories" id="mnYearCats"></optgroup>
+                    <optgroup label="Groups" id="mnYearGroups"></optgroup>
+                </select>
+            </div>
             <div id="chartContainer" style="height: 370px; width: 100%;"></div>
         </div>
 </div>

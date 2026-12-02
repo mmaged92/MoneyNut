@@ -24,9 +24,12 @@
   // "#,##0.00$" -> {decimals: 2, prefix: '', suffix: '$'}
   function parseFormat(fmt) {
     if (!fmt) return null;
-    var m = String(fmt).match(/^([^#0]*)[#,]*0(?:\.(0+))?(.*)$/);
+    var m = String(fmt).match(/^([^#0]*)[#,]*0(?:\.([0#]+))?(.*)$/);
     if (!m) return null;
-    return { prefix: m[1] || '', decimals: m[2] ? m[2].length : 0, suffix: m[3] || '' };
+    // '0.00' = always 2 decimals, '0.##' = up to 2; money shows 2 either way ("2,524.50$").
+    var suffix = (m[3] || '').trim();
+    var decimals = m[2] ? (suffix.indexOf('$') >= 0 ? 2 : m[2].length) : 0;
+    return { prefix: (m[1] || '').trim(), decimals: decimals, suffix: suffix };
   }
 
   function formatNumber(v, fmt, prefix, suffix) {
@@ -278,7 +281,15 @@
           legend: {
             display: showLegend,
             position: isPie && !narrow ? 'right' : 'bottom',
-            labels: { usePointStyle: true, boxWidth: 8, color: C.text },
+            labels: {
+              usePointStyle: true, boxWidth: 8, color: C.text,
+              // Series with no data (e.g. Income when one category is picked) stay out of the legend.
+              filter: function (item, data) {
+                if (isPie) return true;
+                var ds = data.datasets[item.datasetIndex];
+                return !ds || ds.data.some(function (v) { return v !== null && v !== undefined; });
+              },
+            },
           },
           tooltip: {
             callbacks: {
