@@ -18,4 +18,9 @@ urlpatterns = [
     path('bank_get/',views.bank_get,name="bank_get"),
     path('accounttype_get/',views.accounttype_get,name="accounttype_get"),
     path('delete/',views.delete_accounts,name="delete"),
+    path('share/',views.share_invite,name="share_invite"),
+    path('share/resend/',views.share_resend,name="share_resend"),
+    path('share/stop/',views.share_stop,name="share_stop"),
+    path('share/answer/',views.share_accept_here,name="share_accept_here"),
+    path('share/accept/<str:token>/',views.share_accept,name="share_accept"),
 ]

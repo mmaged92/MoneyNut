@@ -86,7 +86,7 @@ def add_to_expected(user, key, today=None):
     for when in source["next_dates"]:
         if expectedIncome.objects.filter(user_id=user, date=when, Expected_income=source["typical_amount"]).exists():
             continue
-        expectedIncome.objects.create(user_id=user, family_id=member.family_id if member else None,
+        expectedIncome.objects.create(user_id=user, family_id=None,
                                       frequency=source["frequency_code"], date=when,
                                       month=MONTHS[when.month - 1], year=str(when.year),
                                       Expected_income=source["typical_amount"])

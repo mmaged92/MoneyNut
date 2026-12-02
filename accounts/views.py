@@ -1,5 +1,9 @@
 from django.shortcuts import render, redirect
-from .models import Accounts, Bank
+from .models import Accounts, Bank, AccountShare
+from . import sharing
+from django.conf import settings
+from django.shortcuts import get_object_or_404
+from django.urls import reverse
 from budgetapp.jsonresponse import JsonResponse
 import json
 from django.contrib.auth.decorators import login_required
@@ -48,11 +52,7 @@ def add_account(request):
     if request.user.is_authenticated:
             user = request.user
     
-    if familyMemebers.objects.filter(user_id=user).exists():
-        family_id = familyMemebers.objects.get(user_id=user)
-        family_id = family_id.family_id
-    else:
-        family_id = None
+    family_id = None  # accounts are shared one by one (AccountShare)
 
     
     for bank in banks_in_canada:
@@ -107,23 +107,20 @@ def add_account(request):
     update_account_balance(user)
 
     Banks = Bank.objects.filter(user_id=user)
-    if familyMemebers.objects.filter(user_id=user).exists():
-        isfamily = True
-    else:
-        isfamily = False
-        
-    
-    return render(request, 'account/account.html',{'Banks':Banks, 'accounts':accounts,'isfamily':isfamily})
+    return render(request, 'account/account.html', {
+        'Banks': Banks, 'accounts': accounts,
+        'my_accounts': Accounts.objects.filter(user_id=user).prefetch_related('shares__member').order_by('account_name'),
+        'shared_with_me': AccountShare.objects.filter(member=user, status=AccountShare.ACCEPTED)
+                                              .select_related('account', 'owner').order_by('account__account_name'),
+        'invitations': sharing.pending_for(user),
+        'share_msg': request.session.pop('share_msg', None),
+    })
 
 
 @login_required
 def add_bank(request):
     user = request.user
-    if familyMemebers.objects.filter(user_id=user).exists():
-        family_id = familyMemebers.objects.get(user_id=user)
-        family_id = family_id.family_id
-    else:
-        family_id = None
+    family_id = None  # accounts are shared one by one (AccountShare)
     if request.method == "POST":
         Bank_new = request.POST.get('Bank_new')
         if not Bank_new:
@@ -180,7 +177,14 @@ def delete_banks(request):
 @login_required
 def get_accounts(request):
     user = request.user
-    accounts = Accounts.objects.filter(user_id=user)
+    if request.GET.get('view'):
+        # Account balances report: follows the Personal / Family view, joint accounts included.
+        from budgetapp.scope import get_scope
+        scope = get_scope(request)
+        update_account_balance(scope)
+        accounts = scope.accounts().select_related('Bank', 'user_id')
+    else:
+        accounts = Accounts.objects.filter(user_id=user)
     accounts_list = []
     for account in accounts:
         accounts_list.append({'Bank':account.Bank.Bank ,'account_type':account.account_type,'account_name':account.account_name,
@@ -316,6 +320,90 @@ def delete_accounts(request):
     return JsonResponse({'error': 'Invalid method'}, status=405)   
 
 def update_account_balance(user):
-    accounts = Accounts.objects.filter(user_id=user, account_type__in = ['Chequing','Saving'])
-    return refresh_balances(accounts, Q(user_id=user))
+    """Total Chequing + Saving balance; ``user`` may be a user or a Personal/Family scope.
+    Every transaction on an account counts, whoever uploaded it (joint accounts)."""
+    from budgetapp.scope import as_scope
+    accounts = as_scope(user).accounts().filter(account_type__in=['Chequing', 'Saving'])
+    return refresh_balances(accounts, Q())
          
+
+
+# ---------- joint accounts (sharing one account with another person)
+
+def _site_url(request):
+    return getattr(settings, "SITE_URL", "") or request.build_absolute_uri("/")
+
+
+def _back(request, message, ok=True):
+    request.session['share_msg'] = {"text": message, "ok": ok}
+    return redirect('add_account')
+
+
+@login_required
+def share_invite(request):
+    if request.method != "POST":
+        return redirect('add_account')
+    account = get_object_or_404(Accounts, user_id=request.user, id=request.POST.get("account_id") or 0)
+    try:
+        share = sharing.invite(request.user, account, request.POST.get("email"), _site_url(request))
+    except sharing.ShareError as e:
+        return _back(request, str(e), ok=False)
+    except Exception:
+        return _back(request, "The invitation was saved, but the email couldn't be sent. Check email settings, then use Resend.", ok=False)
+    return _back(request, f"Invitation sent to {share.email}. {account.account_name} becomes joint once they accept.")
+
+
+@login_required
+def share_resend(request):
+    if request.method != "POST":
+        return redirect('add_account')
+    share = get_object_or_404(AccountShare, owner=request.user, id=request.POST.get("share_id") or 0,
+                              status=AccountShare.PENDING)
+    try:
+        sharing.send_invitation(share, _site_url(request))
+    except Exception:
+        return _back(request, "The email couldn't be sent. Check email settings and try again.", ok=False)
+    return _back(request, f"Invitation sent again to {share.email}.")
+
+
+@login_required
+def share_stop(request):
+    """Owner stops sharing / cancels an invite, or the other person leaves."""
+    if request.method != "POST":
+        return redirect('add_account')
+    share = get_object_or_404(AccountShare, id=request.POST.get("share_id") or 0)
+    try:
+        sharing.stop(share, request.user)
+    except sharing.ShareError as e:
+        return _back(request, str(e), ok=False)
+    return _back(request, f"{share.account.account_name} is no longer shared with {share.email}.")
+
+
+def share_accept(request, token):
+    """Link from the invitation email."""
+    share = AccountShare.objects.filter(token=token).select_related('account', 'owner').first()
+    if share is None:
+        return render(request, "account/share_result.html", {"ok": False, "text": "This invitation link isn't valid any more. Ask for a new one."})
+    if not request.user.is_authenticated:
+        return redirect(reverse('loginpage') + "?next=" + request.path + "&invite=1")
+    try:
+        sharing.accept(share, request.user)
+    except sharing.ShareError as e:
+        return render(request, "account/share_result.html", {"ok": False, "text": str(e)})
+    return render(request, "account/share_result.html", {"ok": True, "share": share})
+
+
+@login_required
+def share_accept_here(request):
+    """Accept or decline from the Accounts page."""
+    if request.method != "POST":
+        return redirect('add_account')
+    share = get_object_or_404(sharing.pending_for(request.user), id=request.POST.get("share_id") or 0)
+    if request.POST.get("decline"):
+        share.delete()
+        return _back(request, f"Declined {share.account.account_name}.")
+    try:
+        sharing.accept(share, request.user)
+    except sharing.ShareError as e:
+        return _back(request, str(e), ok=False)
+    return _back(request, f"{share.account.account_name} is now a joint account. Switch to Family at the top to see it with your shared budget.")

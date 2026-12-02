@@ -75,6 +75,82 @@
         </div>
     </div>
 </div>
+
+<section class="card mb-3" aria-labelledby="mnJointTitle" id="joint">
+  <div class="mn-panel-head">
+    <h2 id="mnJointTitle">Joint accounts</h2>
+    <span class="mn-hint">Share an account with your partner or family</span>
+  </div>
+  {% if share_msg %}
+  <div class="alert {% if share_msg.ok %}alert-success{% else %}alert-danger{% endif %}" role="status">{{ share_msg.text }}</div>
+  {% endif %}
+
+  {% if invitations %}
+  <h3 class="h6 mt-1">Waiting for you</h3>
+  <ul class="list-unstyled mb-3">
+    {% for inv in invitations %}
+    <li class="d-flex flex-wrap align-items-center gap-2 py-2 border-bottom">
+      <span class="flex-grow-1"><strong>{{ inv.owner.get_full_name|default:inv.owner.username }}</strong> wants to share <strong>{{ inv.account.account_name }}</strong> with you</span>
+      <form method="post" action="{% url 'share_accept_here' %}" class="d-flex gap-2">{% csrf_token %}
+        <input type="hidden" name="share_id" value="{{ inv.id }}">
+        <button class="btn btn-primary btn-sm" type="submit">Accept</button>
+        <button class="btn btn-outline-secondary btn-sm" type="submit" name="decline" value="1">Decline</button>
+      </form>
+    </li>
+    {% endfor %}
+  </ul>
+  {% endif %}
+
+  <h3 class="h6 mt-1">Your accounts</h3>
+  {% if my_accounts %}
+  <ul class="list-unstyled mb-0">
+    {% for acct in my_accounts %}
+    <li class="py-2 border-bottom">
+      <div class="d-flex flex-wrap align-items-center gap-2">
+        <span class="flex-grow-1"><strong>{{ acct.account_name }}</strong> <span class="text-muted small">{{ acct.account_type }}</span>
+          {% for sh in acct.shares.all %}
+            <span class="badge {% if sh.status == 'accepted' %}bg-info{% else %}text-bg-light border{% endif %} ms-1">{% if sh.status == 'accepted' %}Joint with {{ sh.member.get_full_name|default:sh.email }}{% else %}Invite pending: {{ sh.email }}{% endif %}</span>
+          {% endfor %}
+        </span>
+        <button class="btn btn-outline-secondary btn-sm" type="button" data-bs-toggle="collapse" data-bs-target="#share{{ acct.id }}" aria-expanded="false" aria-controls="share{{ acct.id }}"><i class="fa-solid fa-user-plus" aria-hidden="true"></i> Share</button>
+      </div>
+      <div class="collapse" id="share{{ acct.id }}">
+        <form method="post" action="{% url 'share_invite' %}" class="d-flex flex-wrap gap-2 mt-2">{% csrf_token %}
+          <input type="hidden" name="account_id" value="{{ acct.id }}">
+          <label class="mn-sr" for="shareEmail{{ acct.id }}">Email of the person to share {{ acct.account_name }} with</label>
+          <input class="form-control" style="flex: 1 1 220px" type="email" id="shareEmail{{ acct.id }}" name="email" placeholder="Their email address" required autocomplete="email">
+          <button class="btn btn-primary" type="submit">Send invitation</button>
+        </form>
+        {% for sh in acct.shares.all %}
+        <div class="d-flex flex-wrap align-items-center gap-2 mt-2 small">
+          <span class="flex-grow-1">{% if sh.status == 'accepted' %}Shared with {{ sh.member.get_full_name|default:sh.email }} ({{ sh.email }}){% else %}Invitation sent to {{ sh.email }}{% endif %}</span>
+          {% if sh.status != 'accepted' %}
+          <form method="post" action="{% url 'share_resend' %}">{% csrf_token %}<input type="hidden" name="share_id" value="{{ sh.id }}"><button class="btn btn-link btn-sm p-0" type="submit">Resend</button></form>
+          {% endif %}
+          <form method="post" action="{% url 'share_stop' %}">{% csrf_token %}<input type="hidden" name="share_id" value="{{ sh.id }}"><button class="btn btn-link btn-sm p-0 text-danger" type="submit">{% if sh.status == 'accepted' %}Stop sharing{% else %}Cancel invite{% endif %}</button></form>
+        </div>
+        {% endfor %}
+      </div>
+    </li>
+    {% endfor %}
+  </ul>
+  {% else %}
+  <p class="text-muted mb-0">Add an account above, then share it here.</p>
+  {% endif %}
+
+  {% if shared_with_me %}
+  <h3 class="h6 mt-3">Shared with you</h3>
+  <ul class="list-unstyled mb-0">
+    {% for sh in shared_with_me %}
+    <li class="d-flex flex-wrap align-items-center gap-2 py-2 border-bottom">
+      <span class="flex-grow-1"><strong>{{ sh.account.account_name }}</strong> <span class="text-muted small">from {{ sh.owner.get_full_name|default:sh.owner.username }}</span></span>
+      <form method="post" action="{% url 'share_stop' %}">{% csrf_token %}<input type="hidden" name="share_id" value="{{ sh.id }}"><button class="btn btn-link btn-sm p-0 text-danger" type="submit">Leave</button></form>
+    </li>
+    {% endfor %}
+  </ul>
+  {% endif %}
+  <p class="small text-muted mt-3 mb-0">Only the accounts you share are visible to the other person. Either of you can upload statements and categorise its transactions.</p>
+</section>
 <div class='row card-container'>
     <div class = 'col-12'>
         <div class = 'card-account-2'>

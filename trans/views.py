@@ -14,6 +14,7 @@ from django.contrib import messages
 import io
 from datetime import datetime
 from family.models import familyMemebers
+from budgetapp.scope import editable_transactions, visible_accounts, get_scope
 from .services import build_model, apply_prediction, auto_categorize_unassigned, recurring_charges, training_rows
 from .autocat import suggest_keyword, evaluate, RULE_CATEGORIES
 from . import alerts
@@ -87,17 +88,11 @@ def parse_date(value):
 @login_required
 def trans_add(request):
     user = request.user
-    if familyMemebers.objects.filter(user_id=user).exists():
-        family_id = familyMemebers.objects.get(user_id=user)
-        family_id = family_id.family_id
-        isfamily = True
-    else:
-        family_id = None
-        isfamily = False
-        
+    family_id = None  # joint accounts are shared by account, not by stamping rows
+    isfamily = False
     categories = categories_table.objects.filter(user_id=user)
-    account_names = Accounts.objects.filter(user_id=user)
-    
+    account_names = visible_accounts(user).order_by('account_name')
+
     mapping_required = False
     file_upload_success = 'pending'
     Single_entry_success = False
@@ -120,7 +115,7 @@ def trans_add(request):
             except UnicodeDecodeError:
                 return redirect('/trans/?file_upload_fail=1')
 
-            account_id = Accounts.objects.filter(user_id=user, account_name=account_name).first()
+            account_id = _pick_account(user, account_name)
             if account_id is None:
                 return redirect("trans_page")
             file_mapping = FileMapping.objects.filter(account_id=account_id).first()
@@ -214,7 +209,8 @@ def trans_add(request):
 
                         # Skip rows already imported (same file uploaded twice, overlapping statements).
                         # Matched on what the bank sent, so a category changed since then doesn't create a copy.
-                        if trans.objects.filter(user_id=user, description=description, date=date,
+                        # Checked across everyone, so both people uploading a joint account is fine.
+                        if trans.objects.filter(description=description, date=date,
                                                 amount=abs(amount), Accounts_id=account_id).exists():
                             continue
                         if category != unassigned[0] and source != 'keyword':
@@ -250,7 +246,9 @@ def trans_add(request):
             if not description or not date or not amount or not category or not account_name or not IO:
                 return redirect("trans_page")
             
-            account_id = Accounts.objects.get(user_id=user,account_name=account_name)
+            account_id = _pick_account(user, account_name)
+            if account_id is None:
+                return redirect("trans_page")
             
             try:
                 category = categories_table.objects.get(user_id=user,categories_name=category)
@@ -259,12 +257,8 @@ def trans_add(request):
                 category_name = categories_table.objects.get(user_id=user,categories_name='unassigned')
                 category = category_name
                 category_main = main_category.objects.get(user_id=user,category_name='unassigned')
-            if familyMemebers.objects.filter(user_id=user).exists():
-                family_id = familyMemebers.objects.get(user_id=user)
-                family_id = family_id.family_id
-            else:
-                family_id = None     
-            if not trans.objects.filter(user_id=user, description=description,date=date,amount=amount, Accounts_id=account_id).exists():
+            family_id = None
+            if not trans.objects.filter(description=description,date=date,amount=amount, Accounts_id=account_id).exists():
                 trans.objects.create(user_id=user,description=description,date=date,amount=amount, category_id = category,main_category_id= category_main ,IO = IO, Accounts_id=account_id, family_id=family_id)
             Single_entry_success = False
             return redirect('/trans/?Single_entry_success=1')
@@ -277,6 +271,14 @@ def trans_add(request):
                 }      
     return render(request, 'trans/trans.html', context)
 
+def _pick_account(user, account_name):
+    """An account the user can upload to, by name; their own wins if a shared one has the same name."""
+    from django.db.models import Case, When, IntegerField
+    return (visible_accounts(user).filter(account_name=account_name)
+            .annotate(mine=Case(When(user_id=user, then=0), default=1, output_field=IntegerField()))
+            .order_by('mine').first())
+
+
 @login_required
 def trans_edit(request):
     return JsonResponse({}, status=405)
@@ -288,7 +290,7 @@ def trans_search(request):
     q = (request.GET.get("q") or "").strip()
     if len(q) < 2:
         return JsonResponse([], safe=False)
-    rows = (trans.objects.filter(user_id=request.user)
+    rows = (get_scope(request).transactions()
             .filter(Q(description__icontains=q) | Q(notes__icontains=q) | Q(category_id__categories_name__icontains=q))
             .select_related('category_id')
             .order_by('-date', '-id')[:8])
@@ -305,7 +307,7 @@ def trans_search(request):
 @login_required
 def trans_all(request):
     """All of the user's transactions, newest first, in one query."""
-    rows = (trans.objects.filter(user_id=request.user)
+    rows = (get_scope(request).transactions()
             .select_related('category_id', 'main_category_id', 'Accounts_id__Bank')
             .order_by('-date', '-id'))
     transactions_list = []
@@ -362,7 +364,7 @@ def review_approve(request):
     """Mark automatically categorised transactions as checked."""
     if request.method != 'POST':
         return JsonResponse({'error': 'Invalid method'}, status=405)
-    updated = trans.objects.filter(user_id=request.user, id__in=_ids(json.loads(request.body)),
+    updated = editable_transactions(request.user).filter(id__in=_ids(json.loads(request.body)),
                                    needs_review=True).update(needs_review=False, category_source='confirmed')
     return JsonResponse({'status': 'approved', 'count': updated})
 
@@ -374,7 +376,7 @@ def bulk_category(request):
         return JsonResponse({'error': 'Invalid method'}, status=405)
     data = json.loads(request.body)
     category = get_object_or_404(categories_table, user_id=request.user, categories_name=data.get('category'))
-    qs = trans.objects.filter(user_id=request.user, id__in=_ids(data))
+    qs = editable_transactions(request.user).filter(id__in=_ids(data))
     count = qs.update(category_id=category, main_category_id=category.main_category_id,
                       category_source='manual', needs_review=False, auto_confidence=None, auto_reason='')
     if category.categories_name == 'income':
@@ -439,7 +441,7 @@ def split_transaction(request):
     if request.method != 'POST':
         return JsonResponse({'error': 'Invalid method'}, status=405)
     data = json.loads(request.body)
-    original = get_object_or_404(trans, user_id=request.user, id=data.get('transaction_id'))
+    original = get_object_or_404(editable_transactions(request.user), id=data.get('transaction_id'))
     parts = data.get('parts') or []
     try:
         amounts = [Decimal(str(p['amount'])).quantize(Decimal('0.01')) for p in parts]
@@ -477,7 +479,7 @@ def alert_clear(request):
     """Mark flagged transactions as fine (they stop showing and won't be emailed)."""
     if request.method != 'POST':
         return JsonResponse({'error': 'Invalid method'}, status=405)
-    n = trans.objects.filter(user_id=request.user, id__in=_ids(json.loads(request.body))).update(alert_cleared=True)
+    n = editable_transactions(request.user).filter(id__in=_ids(json.loads(request.body))).update(alert_cleared=True)
     return JsonResponse({'status': 'cleared', 'count': n})
 
 
@@ -494,7 +496,7 @@ def notes_update(request):
     if request.method != 'PUT':
         return JsonResponse({'error': 'Invalid method'}, status=405)
     data = json.loads(request.body)
-    t = get_object_or_404(trans, user_id=request.user, id=data.get('transaction_id'))
+    t = get_object_or_404(editable_transactions(request.user), id=data.get('transaction_id'))
     t.notes = (data.get('new_value') or '')[:500]
     t.save(update_fields=['notes'])
     return JsonResponse({'status': 'updated', 'new_value': t.notes})
@@ -515,7 +517,7 @@ def trans_view(request):
 @login_required
 def Account_get(request):
     user = request.user
-    accounts = Accounts.objects.filter(user_id=user)
+    accounts = visible_accounts(user).order_by('account_name')
     account_list = []
     for account in accounts:
         account_list.append(account.account_name)
@@ -532,7 +534,7 @@ def description_update(request):
         data = json.loads(request.body)
         new_value = data.get('new_value')
         transaction_id = data.get('transaction_id')
-        update_value = get_object_or_404(trans, user_id=request.user, id=transaction_id)
+        update_value = get_object_or_404(editable_transactions(request.user), id=transaction_id)
         update_value.description = new_value
         update_value.save()
         return JsonResponse({'status': 'updated', 'new_value': new_value})
@@ -544,7 +546,7 @@ def amount_update(request):
         data = json.loads(request.body)
         new_value = data.get('new_value')
         transaction_id = data.get('transaction_id')
-        update_value = get_object_or_404(trans, user_id=request.user, id=transaction_id)
+        update_value = get_object_or_404(editable_transactions(request.user), id=transaction_id)
         update_value.amount = new_value
         update_value.save()
         return JsonResponse({'status': 'updated', 'new_value': new_value})
@@ -559,7 +561,7 @@ def category_update(request):
         new_value = data.get('new_value')
         transaction_id = data.get('transaction_id')
         
-        update_value = get_object_or_404(trans, user_id=request.user, id=transaction_id)
+        update_value = get_object_or_404(editable_transactions(request.user), id=transaction_id)
         new_category_id = categories_table.objects.get(user_id=user,categories_name=new_value)
         update_value.category_id = new_category_id
         update_value.main_category_id = new_category_id.main_category_id
@@ -587,7 +589,7 @@ def IO_update(request):
         data = json.loads(request.body)
         new_value = data.get('new_value')
         transaction_id = data.get('transaction_id')
-        update_value = get_object_or_404(trans, user_id=request.user, id=transaction_id)
+        update_value = get_object_or_404(editable_transactions(request.user), id=transaction_id)
         update_value.IO = new_value
         category = None
         if new_value == 'income':
@@ -613,8 +615,10 @@ def account_update(request):
         new_value = data.get('new_value')
         transaction_id = data.get('transaction_id')
 
-        update_value = get_object_or_404(trans, user_id=request.user, id=transaction_id)
-        new_account_id = Accounts.objects.get(user_id=user,account_name=new_value)
+        update_value = get_object_or_404(editable_transactions(request.user), id=transaction_id)
+        new_account_id = _pick_account(user, new_value)
+        if new_account_id is None:
+            return JsonResponse({'error': 'Unknown account'}, status=400)
         update_value.Accounts_id = new_account_id
         update_value.save()
         return JsonResponse({'status': 'updated', 'new_value': new_value})
@@ -628,7 +632,7 @@ def date_update(request):
         new_value = data.get('new_value')
         transaction_id = data.get('transaction_id')
 
-        update_value = get_object_or_404(trans, user_id=request.user, id=transaction_id)
+        update_value = get_object_or_404(editable_transactions(request.user), id=transaction_id)
         update_value.date = new_value
         update_value.save()
         return JsonResponse({'status': 'updated', 'new_value': new_value})
@@ -642,7 +646,7 @@ def transaction_delete(request):
         transaction_id = data.get('transaction_id')
 
         ids = transaction_id if isinstance(transaction_id, list) else [transaction_id]
-        trans.objects.filter(user_id=request.user, id__in=ids).delete()
+        editable_transactions(request.user).filter(id__in=ids).delete()
 
         return JsonResponse({'status': 'deleted', 'keyword_id': transaction_id})
     return JsonResponse({'error': 'Invalid method'}, status=405)
@@ -779,7 +783,7 @@ def file_mapping(request):
         # print(Date_column_name,Description_column_name,Amount_column_name,account_name_mapping_id)
         if not Date_column_name or not Description_column_name or not Amount_column_name or not account_name_mapping_id:
             return JsonResponse({'error': 'All fields are required'}, status=400)
-        account = get_object_or_404(Accounts, user_id=request.user, id=account_name_mapping_id)
+        account = get_object_or_404(visible_accounts(request.user), id=account_name_mapping_id)
         if not FileMapping.objects.filter(account_id=account).exists():
             FileMapping.objects.create(account_id=account,Date_header_name=Date_column_name,
                                         Amount_header_name=Amount_column_name,

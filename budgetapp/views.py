@@ -1,4 +1,5 @@
 from django.http import HttpResponse
+from django.utils.http import url_has_allowed_host_and_scheme
 from django.shortcuts import render, redirect
 from django.contrib.auth.forms import UserCreationForm, AuthenticationForm
 from target.models import categories_table, main_category
@@ -111,8 +112,11 @@ def registration_allowed(email):
     if settings.ALLOW_PUBLIC_REGISTRATION:
         return True
     email = (email or "").strip()
-    return bool(email) and invitationstatus.objects.filter(
-        email_sent__iexact=email, invitation_status='invitation sent').exists()
+    if not email:
+        return False
+    from accounts.models import AccountShare
+    return (AccountShare.objects.filter(email__iexact=email, status=AccountShare.PENDING).exists()
+            or invitationstatus.objects.filter(email_sent__iexact=email, invitation_status='invitation sent').exists())
 
 
 def loginpage(request):
@@ -120,9 +124,13 @@ def loginpage(request):
         form = AuthenticationForm(data=request.POST)
         if form.is_valid():
             login(request, form.get_user())
+            nxt = request.POST.get("next") or request.GET.get("next")
+            if nxt and url_has_allowed_host_and_scheme(nxt, allowed_hosts={request.get_host()}, require_https=request.is_secure()):
+                return redirect(nxt)
             return redirect("dashboard_view")
         else:
-            return redirect("/?failed=1")
+            nxt = request.POST.get("next")
+            return redirect("/?failed=1" + ("&next=" + nxt if nxt and nxt.startswith("/") else ""))
     else:
         form = AuthenticationForm()
 
@@ -228,3 +236,18 @@ def service_worker(request):
     response = HttpResponse(SERVICE_WORKER, content_type="application/javascript")
     response["Cache-Control"] = "no-cache"
     return response
+
+
+
+# ---------- Personal / Family switch
+def set_scope(request):
+    from budgetapp.scope import SESSION_KEY, FAMILY, PERSONAL, Scope
+    if request.method == "POST" and request.user.is_authenticated:
+        wanted = FAMILY if request.POST.get("scope") == FAMILY else PERSONAL
+        if wanted == FAMILY and not Scope(request.user, FAMILY).is_family:
+            wanted = PERSONAL
+        request.session[SESSION_KEY] = wanted
+    nxt = request.POST.get("next") or "/"
+    if not url_has_allowed_host_and_scheme(nxt, allowed_hosts={request.get_host()}, require_https=request.is_secure()):
+        nxt = "/"
+    return redirect(nxt)

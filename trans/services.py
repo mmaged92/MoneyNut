@@ -74,9 +74,14 @@ def auto_categorize_unassigned(user):
 
 
 def recurring_charges(user):
-    rows = trans.objects.filter(user_id=user, IO='expense').values_list('description', 'date', 'amount', 'category_id')
+    """Repeating charges; ``user`` may be a user or a Personal/Family scope."""
+    from budgetapp.scope import as_scope
+    scope = as_scope(user)
+    rows = scope.transactions().filter(IO='expense').values_list('description', 'date', 'amount', 'category_id')
     found = find_recurring(rows)
-    names = category_names(user)
+    # Category names come from whoever categorised each charge (joint accounts).
+    names = dict(categories_table.objects.filter(id__in={i['category_id'] for i in found.values()})
+                 .values_list('id', 'categories_name'))
     for item in found.values():
         item['category'] = names.get(item['category_id'], '')
     return sorted(found.values(), key=lambda r: r['next_date'])
