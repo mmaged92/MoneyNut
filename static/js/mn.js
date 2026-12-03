@@ -53,6 +53,27 @@
     });
   }
 
+  // ---------- keep the top menu from running under the buttons on the right
+  var bar = document.querySelector('.mn-topbar');
+  function fitTopbar() {
+    var nav = document.querySelector('.mn-nav');
+    var actions = document.querySelector('.mn-topbar .mn-actions');
+    if (!bar || !nav || !actions) return;
+    bar.classList.remove('mn-tight', 'mn-tighter');
+    function crowded() {
+      if (getComputedStyle(nav).display === 'none') return false;
+      var items = nav.children;
+      if (!items.length) return false;
+      var last = items[items.length - 1].getBoundingClientRect();
+      return last.right > actions.getBoundingClientRect().left - 8 || nav.scrollWidth > nav.clientWidth + 1;
+    }
+    if (crowded()) bar.classList.add('mn-tight');
+    if (crowded()) bar.classList.add('mn-tighter');
+  }
+  fitTopbar();
+  window.addEventListener('resize', fitTopbar);
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(fitTopbar);
+
   // ---------- Undo toasts
   // await mnUndo('Deleted') resolves true after a few seconds (go ahead),
   // or false if Undo was pressed (then opts.onUndo runs).
