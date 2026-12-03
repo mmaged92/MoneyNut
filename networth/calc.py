@@ -70,11 +70,40 @@ def editable_debts(user):
     return _items(Debt, personal(user))
 
 
-def asset_value(asset, day):
+def native_value(asset, day):
+    """The amount as entered: in the asset's currency, or grams of gold."""
     for v in asset.values.all():  # newest first
         if v.date <= day:
             return float(v.value)
     return 0.0
+
+
+def asset_value(asset, day, book=None):
+    """Value in CAD: EGP/USD at that day's rate, gold grams × karat × that day's gold price."""
+    amount = native_value(asset, day)
+    if not amount:
+        return 0.0
+    if asset.unit == "grams":
+        from .prices import GOLD, PriceBook
+        book = book or PriceBook()
+        per_gram = book.cad(GOLD, day)
+        return amount * per_gram * (asset.karat or 24) / 24 if per_gram else 0.0
+    if asset.currency and asset.currency != "CAD":
+        from .prices import PriceBook
+        book = book or PriceBook()
+        rate = book.cad(asset.currency, day)
+        return amount * rate if rate else 0.0
+    return amount
+
+
+def native_label(asset, day):
+    """'250,000 EGP' or '85 g of 21k gold' for items not entered in CAD."""
+    amount = native_value(asset, day)
+    if asset.unit == "grams":
+        return f"{amount:,.1f} g of {asset.karat or 24}k gold"
+    if asset.currency and asset.currency != "CAD":
+        return f"{amount:,.0f} {asset.currency}"
+    return ""
 
 
 def bank_balance(account, day):
@@ -135,7 +164,9 @@ def debt_payments(debt):
 
 
 def summary(scope, day=None):
+    from .prices import PriceBook
     day = day or date.today()
+    book = PriceBook()
     accounts = list(scope.accounts().select_related("user_id", "nw_group"))
     cards = [a for a in accounts if a.account_type in CARD_TYPES]
     others = [a for a in accounts if a.account_type not in CARD_TYPES]
@@ -155,7 +186,8 @@ def summary(scope, day=None):
     for a in assets_for(scope):
         latest = a.values.all()[0] if a.values.all() else None
         assets.append({"id": a.id, "name": a.name, "kind": a.kind, "kind_label": KIND_LABEL.get(a.kind, a.kind),
-                       "tier": a.tier, "value": round(asset_value(a, day), 2), "auto": False,
+                       "tier": a.tier, "value": round(asset_value(a, day, book), 2), "auto": False,
+                       "native": native_label(a, day),
                        "shared": a.family_id is not None, "owner": a.owner.first_name or a.owner.username,
                        "updated": latest.date if latest else None})
 
@@ -180,13 +212,15 @@ def summary(scope, day=None):
         tiers.append({"key": key, "label": label, "note": TIER_NOTES[key], "value": value,
                       "pct": round(value * 100 / total_assets, 1) if total_assets else 0})
     quick = round(by_tier["liquid"] + by_tier["easy"], 2)
+    retirement = round(sum(a["value"] for a in assets if a["kind"] == "retirement"), 2)
     assets.sort(key=lambda a: -a["value"])
     debts.sort(key=lambda d: -d["value"])
     biggest = max(assets, key=lambda a: a["value"], default=None)
     return {
         "day": day, "assets": assets, "debts": debts, "tiers": tiers,
         "total_assets": total_assets, "total_debts": total_debts,
-        "net_worth": round(total_assets - total_debts, 2), "quick": quick,
+        "net_worth": round(total_assets - total_debts, 2), "quick": quick, "retirement": retirement,
+        "retirement_pct": round(retirement * 100 / total_assets, 1) if total_assets else 0,
         "quick_pct": round(quick * 100 / total_assets, 1) if total_assets else 0,
         "biggest": biggest,
     }
@@ -200,6 +234,8 @@ def history(scope, months=12, today=None):
     cards = [a for a in accounts if a.account_type in CARD_TYPES]
     assets = list(assets_for(scope))
     debts = [(d, debt_payments(d)) for d in debts_for(scope)]
+    from .prices import PriceBook
+    book = PriceBook()
     days = []
     first = today.replace(day=1)
     for i in range(months - 1, 0, -1):
@@ -207,7 +243,7 @@ def history(scope, months=12, today=None):
     days.append(today)
     out = []
     for day in days:
-        a = sum(bank_balance(x, day) for x in banks) + sum(asset_value(x, day) for x in assets)
+        a = sum(bank_balance(x, day) for x in banks) + sum(asset_value(x, day, book) for x in assets)
         d = sum(card_owed(x, day) for x in cards) + sum(debt_balance(x, day, p) for x, p in debts)
         out.append({"label": day.strftime("%b %Y") if day != today else "Today",
                     "assets": round(a, 2), "debts": round(d, 2), "net": round(a - d, 2)})

@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light">
+<title>{{ subject }}</title>
+</head>
+<body style="margin:0;padding:0;background:#F5F6F8;font-family:Inter,Segoe UI,Helvetica,Arial,sans-serif;color:#111827;">
+  <div style="display:none;max-height:0;overflow:hidden;">{{ preheader }}</div>
+  <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background:#F5F6F8;padding:24px 12px;">
+    <tr><td align="center">
+      <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:560px;background:#FFFFFF;border:1px solid #E5E7EB;border-radius:16px;overflow:hidden;">
+        <tr>
+          <td style="background:#0B6B53;padding:18px 24px;">
+            <table role="presentation" cellspacing="0" cellpadding="0"><tr>
+              <td style="padding-right:10px;"><img src="{{ site_url }}/media/logo-nb.png" width="32" height="32" alt="" style="display:block;border:0;background:#FFFFFF;border-radius:8px;"></td>
+              <td style="color:#FFFFFF;font-size:18px;font-weight:700;">MoneyNut</td>
+            </tr></table>
+          </td>
+        </tr>
+        <tr>
+          <td style="padding:28px 24px 8px;">
+            {% block content %}{% endblock %}
+          </td>
+        </tr>
+        <tr>
+          <td style="padding:8px 24px 28px;">
+            {% if button_url %}
+            <table role="presentation" cellspacing="0" cellpadding="0"><tr><td style="background:#0B6B53;border-radius:10px;">
+              <a href="{{ button_url }}" style="display:inline-block;padding:12px 22px;color:#FFFFFF;font-weight:700;font-size:15px;text-decoration:none;">{{ button_label|default:"Open MoneyNut" }}</a>
+            </td></tr></table>
+            {% endif %}
+          </td>
+        </tr>
+        <tr>
+          <td style="padding:16px 24px;border-top:1px solid #E5E7EB;color:#6B7280;font-size:12px;line-height:1.5;">
+            {% block footer %}You get this email because it's turned on in MoneyNut under <a href="{{ site_url }}/profile/notifications/" style="color:#0B6B53;">Settings → Notifications</a>.{% endblock %}
+          </td>
+        </tr>
+      </table>
+    </td></tr>
+  </table>
+</body>
+</html>

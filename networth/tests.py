@@ -145,3 +145,75 @@ class NetWorthTests(TestCase):
         self.assertEqual(r.json()["count"], 5)
         self.assertFalse(trans.objects.filter(user_id=self.user, needs_review=True).exists())
         self.assertContains(self.client.get("/trans/view/"), "Mark all correct")
+
+
+from unittest import mock
+
+
+def fake_json(url):
+    if "er-api" in url:
+        return {"result": "success", "rates": {"EGP": 40.0, "USD": 0.70, "EUR": 0.65}}
+    return {"price": 3500.0}  # USD per troy ounce
+
+
+@override_settings(STORAGES=TEST_STORAGES, ALLOW_PUBLIC_REGISTRATION=True)
+class PricesTests(TestCase):
+    def setUp(self):
+        self.user = register(self.client, "gina")
+
+    @mock.patch("networth.prices._get_json", side_effect=fake_json)
+    def test_update_stores_rates_and_gold(self, _):
+        from networth import prices
+        from networth.models import Price
+        self.assertTrue(prices.update().startswith("updated"))
+        self.assertAlmostEqual(float(Price.objects.get(code="EGP").cad), 0.025)
+        per_gram_cad = 3500 / 0.70 / 31.1034768
+        self.assertAlmostEqual(float(Price.objects.get(code="GOLD_G").cad), per_gram_cad, places=4)
+        self.assertEqual(prices.update(), "prices already up to date")
+
+    @mock.patch("networth.prices._get_json", side_effect=OSError("offline"))
+    def test_offline_keeps_old_prices(self, _):
+        from networth import prices
+        self.assertEqual(prices.update(force=True), "could not reach the price services")
+
+    @mock.patch("networth.prices._get_json", side_effect=fake_json)
+    def test_egp_flat_and_21k_gold_in_cad(self, _):
+        from networth import prices
+        prices.update()
+        flat = Asset.objects.create(owner=self.user, name="Egypt flat", kind="property", tier="hard", currency="EGP")
+        AssetValue.objects.create(asset=flat, date=date.today(), value=4000000)
+        gold = Asset.objects.create(owner=self.user, name="Gold", kind="gold", tier="easy", unit="grams", karat=21)
+        AssetValue.objects.create(asset=gold, date=date.today(), value=100)
+        rrsp = Asset.objects.create(owner=self.user, name="RRSP", kind="retirement", tier="locked")
+        AssetValue.objects.create(asset=rrsp, date=date.today(), value=50000)
+        s = calc.summary(Scope(self.user, PERSONAL))
+        values = {a["name"]: a["value"] for a in s["assets"]}
+        self.assertAlmostEqual(values["Egypt flat"], 100000, places=0)
+        self.assertAlmostEqual(values["Gold"], 100 * (3500 / 0.70 / 31.1034768) * 21 / 24, places=0)
+        self.assertEqual(s["retirement"], 50000)
+        page = self.client.get("/networth/")
+        self.assertContains(page, "4,000,000 EGP")
+        self.assertContains(page, "100.0 g of 21k gold")
+        self.assertContains(page, "Saved for retirement")
+
+    def test_forms_take_currency_and_grams(self):
+        self.client.post("/networth/asset/add/", {"name": "Flat", "kind": "property", "unit": "money",
+                                                  "currency": "EGP", "value": "3000000"})
+        self.client.post("/networth/asset/add/", {"name": "Bracelet", "kind": "gold", "unit": "grams",
+                                                  "karat": "18", "value": "25"})
+        self.assertEqual(Asset.objects.get(name="Flat").currency, "EGP")
+        b = Asset.objects.get(name="Bracelet")
+        self.assertEqual((b.unit, b.karat), ("grams", 18))
+
+    def test_nightly_schedule(self):
+        from datetime import datetime
+        from django.utils import timezone
+        from networth import prices
+        from networth.models import Price
+        self.assertTrue(prices.due())  # nothing stored yet
+        today = timezone.localdate()
+        Price.objects.create(date=today - timedelta(days=1), code="GOLD_G", cad=100)
+        noon = timezone.make_aware(datetime(today.year, today.month, today.day, 12))
+        night = timezone.make_aware(datetime(today.year, today.month, today.day, 22))
+        self.assertFalse(prices.due(noon))
+        self.assertTrue(prices.due(night))

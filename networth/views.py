@@ -7,7 +7,9 @@ from django.shortcuts import get_object_or_404, redirect, render
 from budgetapp.scope import family_for_request, get_scope
 
 from . import calc
-from .models import DEBT_KINDS, DEFAULT_TIER, KINDS, TIERS, TIER_NOTES, AccountGroup, Asset, AssetValue, Debt
+from . import prices
+from .models import (CURRENCIES, DEBT_KINDS, DEFAULT_TIER, KARATS, KINDS, TIERS, TIER_NOTES, UNITS,
+                     AccountGroup, Asset, AssetValue, Debt)
 
 KIND_ICON = {"cash": "fa-money-bill-wave", "stocks": "fa-arrow-trend-up", "etf": "fa-chart-simple",
              "tfsa": "fa-piggy-bank", "gold": "fa-gem", "house": "fa-house", "property": "fa-building",
@@ -58,6 +60,8 @@ def net_worth(request):
         "my_accounts": [{"a": a, "group": calc.account_group(a)[2], "auto": calc.account_group(a)[:2]}
                         for a in _own_accounts(request.user)],
         "group_choices": calc.GROUP_CHOICES,
+        "currencies": CURRENCIES, "units": UNITS, "karats": KARATS,
+        "prices": _price_strip(),
         "msg": request.session.pop("nw_msg", None),
         "today": date.today(),
     })
@@ -74,7 +78,7 @@ def asset_add(request):
     if not name or value is None:
         return _done(request, "Give the item a name and a value.", ok=False)
     asset = Asset.objects.create(owner=request.user, family=family_for_request(request), name=name[:120],
-                                 kind=kind, tier=tier)
+                                 kind=kind, tier=tier, **_units(request))
     AssetValue.objects.create(asset=asset, date=_day(request.POST.get("date")), value=value)
     return _done(request, f"Added {asset.name}.")
 
@@ -95,6 +99,9 @@ def asset_update(request, pk):
         asset.kind = request.POST["kind"]
     if request.POST.get("tier") in dict(TIERS):
         asset.tier = request.POST["tier"]
+    if request.POST.get("unit"):
+        for field, value in _units(request).items():
+            setattr(asset, field, value)
     if request.POST.get("family_present"):
         asset.family = family_for_request(request)
     asset.save()
@@ -168,4 +175,36 @@ def account_group(request, pk):
         else:
             AccountGroup.objects.filter(account=account).delete()
         return _done(request, f"{account.account_name} updated.")
+    return redirect("net_worth")
+
+
+def _units(request):
+    """currency / unit / karat from a form: money in CAD, EGP or USD, or grams of gold."""
+    unit = "grams" if request.POST.get("unit") == "grams" else "money"
+    if unit == "grams":
+        try:
+            karat = int(request.POST.get("karat") or 21)
+        except ValueError:
+            karat = 21
+        return {"unit": "grams", "karat": karat if karat in dict(KARATS) else 21, "currency": "CAD"}
+    currency = request.POST.get("currency") if request.POST.get("currency") in dict(CURRENCIES) else "CAD"
+    return {"unit": "money", "karat": None, "currency": currency}
+
+
+def _price_strip():
+    book = prices.PriceBook()
+    day, gold = book.latest(prices.GOLD)
+    _, egp = book.latest("EGP")
+    _, usd = book.latest("USD")
+    if not day:
+        return None
+    return {"day": day, "egp_per_cad": round(1 / egp, 2) if egp else None, "usd": usd,
+            "gold24": gold, "gold21": gold * 21 / 24 if gold else None, "gold18": gold * 18 / 24 if gold else None}
+
+
+@login_required
+def refresh_prices(request):
+    if request.method == "POST":
+        result = prices.update(force=True)
+        return _done(request, "Prices " + result + ".", ok=not result.startswith("could not"))
     return redirect("net_worth")
