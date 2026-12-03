@@ -62,7 +62,8 @@ INSTALLED_APPS = [
     'widget_tweaks',
     'family',
     'saving',
-    'userprofile'
+    'userprofile',
+    'networth',
 ]
 
 MIDDLEWARE = [

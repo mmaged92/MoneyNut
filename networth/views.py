@@ -1,0 +1,146 @@
+from datetime import date
+from decimal import Decimal, InvalidOperation
+
+from django.contrib.auth.decorators import login_required
+from django.shortcuts import get_object_or_404, redirect, render
+
+from budgetapp.scope import family_for_request, get_scope
+
+from . import calc
+from .models import DEBT_KINDS, DEFAULT_TIER, KINDS, TIERS, TIER_NOTES, Asset, AssetValue, Debt
+
+KIND_ICON = {"cash": "fa-money-bill-wave", "stocks": "fa-arrow-trend-up", "etf": "fa-chart-simple",
+             "tfsa": "fa-piggy-bank", "gold": "fa-gem", "house": "fa-house", "property": "fa-building",
+             "car": "fa-car", "retirement": "fa-lock", "other": "fa-box",
+             "mortgage": "fa-house", "car_loan": "fa-car", "loan": "fa-hand-holding-dollar", "card": "fa-credit-card"}
+
+
+def _money(text):
+    try:
+        return Decimal(str(text).replace(",", "").replace("$", "").strip())
+    except (InvalidOperation, ValueError):
+        return None
+
+
+def _day(text):
+    try:
+        return date.fromisoformat(text) if text else date.today()
+    except ValueError:
+        return date.today()
+
+
+def _done(request, text, ok=True):
+    request.session["nw_msg"] = {"text": text, "ok": ok}
+    return redirect("net_worth")
+
+
+@login_required
+def net_worth(request):
+    scope = get_scope(request)
+    s = calc.summary(scope)
+    top = max([a["value"] for a in s["assets"]] + [1])
+    for a in s["assets"]:
+        a["icon"] = KIND_ICON.get(a["kind"], "fa-box")
+        a["bar"] = round(a["value"] * 100 / top, 1)
+    top_d = max([d["value"] for d in s["debts"]] + [1])
+    for d in s["debts"]:
+        d["icon"] = KIND_ICON.get(d["kind"], "fa-hand-holding-dollar")
+        d["bar"] = round(d["value"] * 100 / top_d, 1)
+    tier_pct = {t["key"]: t["pct"] for t in s["tiers"]}
+    return render(request, "networth/net_worth.html", {
+        **s,
+        "history": calc.history(scope),
+        "tier_pct": tier_pct,
+        "kinds": KINDS, "tiers_choices": TIERS, "debt_kinds": DEBT_KINDS, "default_tier": DEFAULT_TIER,
+        "categories": sorted(scope.categories().values_list("categories_name", flat=True)),
+        "my_assets": calc.assets_for(scope).order_by("name"),
+        "my_debts": calc.debts_for(scope).order_by("name"),
+        "msg": request.session.pop("nw_msg", None),
+        "today": date.today(),
+    })
+
+
+@login_required
+def asset_add(request):
+    if request.method != "POST":
+        return redirect("net_worth")
+    name = (request.POST.get("name") or "").strip()
+    kind = request.POST.get("kind") if request.POST.get("kind") in dict(KINDS) else "other"
+    tier = request.POST.get("tier") if request.POST.get("tier") in dict(TIERS) else DEFAULT_TIER[kind]
+    value = _money(request.POST.get("value"))
+    if not name or value is None:
+        return _done(request, "Give the item a name and a value.", ok=False)
+    asset = Asset.objects.create(owner=request.user, family=family_for_request(request), name=name[:120],
+                                 kind=kind, tier=tier)
+    AssetValue.objects.create(asset=asset, date=_day(request.POST.get("date")), value=value)
+    return _done(request, f"Added {asset.name}.")
+
+
+@login_required
+def asset_update(request, pk):
+    asset = get_object_or_404(calc.editable_assets(request.user), pk=pk)
+    if request.method != "POST":
+        return redirect("net_worth")
+    if request.POST.get("delete"):
+        name = asset.name
+        asset.delete()
+        return _done(request, f"Removed {name}.")
+    name = (request.POST.get("name") or "").strip()
+    if name:
+        asset.name = name[:120]
+    if request.POST.get("kind") in dict(KINDS):
+        asset.kind = request.POST["kind"]
+    if request.POST.get("tier") in dict(TIERS):
+        asset.tier = request.POST["tier"]
+    if request.POST.get("family_present"):
+        asset.family = family_for_request(request)
+    asset.save()
+    value = _money(request.POST.get("value"))
+    if value is not None and request.POST.get("value", "").strip():
+        AssetValue.objects.create(asset=asset, date=_day(request.POST.get("date")), value=value)
+    return _done(request, f"Saved {asset.name}.")
+
+
+@login_required
+def debt_add(request):
+    if request.method != "POST":
+        return redirect("net_worth")
+    name = (request.POST.get("name") or "").strip()
+    balance = _money(request.POST.get("balance"))
+    if not name or balance is None:
+        return _done(request, "Give the debt a name and its balance.", ok=False)
+    Debt.objects.create(owner=request.user, family=family_for_request(request), name=name[:120],
+                        kind=request.POST.get("kind") if request.POST.get("kind") in dict(DEBT_KINDS) else "loan",
+                        balance=balance, as_of=_day(request.POST.get("as_of")),
+                        annual_rate=_money(request.POST.get("rate")) if request.POST.get("rate") else None,
+                        payment_category=(request.POST.get("category") or "")[:120])
+    return _done(request, f"Added {name}. MoneyNut lowers it with each payment it finds.")
+
+
+@login_required
+def debt_update(request, pk):
+    debt = get_object_or_404(calc.editable_debts(request.user), pk=pk)
+    if request.method != "POST":
+        return redirect("net_worth")
+    if request.POST.get("delete"):
+        name = debt.name
+        debt.delete()
+        return _done(request, f"Removed {name}.")
+    name = (request.POST.get("name") or "").strip()
+    if name:
+        debt.name = name[:120]
+    if request.POST.get("kind") in dict(DEBT_KINDS):
+        debt.kind = request.POST["kind"]
+    balance = _money(request.POST.get("balance"))
+    if balance is not None and request.POST.get("balance", "").strip():
+        # A new statement balance restarts the estimate from that date.
+        debt.balance = balance
+        debt.as_of = _day(request.POST.get("as_of"))
+    if "rate" in request.POST:
+        debt.annual_rate = _money(request.POST.get("rate")) if request.POST.get("rate") else None
+    if "category" in request.POST:
+        debt.payment_category = (request.POST.get("category") or "")[:120]
+    if request.POST.get("family_present"):
+        debt.family = family_for_request(request)
+    debt.save()
+    return _done(request, f"Saved {debt.name}.")
