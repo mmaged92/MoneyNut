@@ -1,0 +1,182 @@
+"""Net worth maths: what you own, what you owe, by how quickly it turns into cash."""
+from collections import defaultdict
+from datetime import date, timedelta
+from decimal import Decimal
+
+from dateutil.relativedelta import relativedelta
+from django.db.models import Q, Sum
+
+from trans.models import trans
+
+from .models import TIERS, TIER_NOTES, KINDS, Asset, Debt
+
+SIGN = {"income": 1, "transfer-in": 1, "transfer-out": -1, "expense": -1}
+BANK_TYPES = ("Chequing", "Saving", "cash")
+CARD_TYPES = ("Credit", "line of credit")
+KIND_LABEL = dict(KINDS)
+
+
+def _items(model, scope):
+    """Personal: mine + household items. Family: household items only."""
+    if scope.is_family:
+        return model.objects.filter(family=scope.family)
+    q = Q(owner=scope.user)
+    if scope.family:
+        q |= Q(family=scope.family)
+    return model.objects.filter(q)
+
+
+def assets_for(scope):
+    return _items(Asset, scope).select_related("owner").prefetch_related("values")
+
+
+def debts_for(scope):
+    return _items(Debt, scope).select_related("owner")
+
+
+def editable_assets(user):
+    from budgetapp.scope import personal
+    return _items(Asset, personal(user))
+
+
+def editable_debts(user):
+    from budgetapp.scope import personal
+    return _items(Debt, personal(user))
+
+
+def asset_value(asset, day):
+    for v in asset.values.all():  # newest first
+        if v.date <= day:
+            return float(v.value)
+    return 0.0
+
+
+def bank_balance(account, day):
+    """Chequing / saving / cash balance at the end of ``day`` (every upload counts, whoever made it)."""
+    start = account.Starting_balance_date
+    if start and start > day:
+        return 0.0
+    qs = trans.objects.filter(Accounts_id=account, IO__in=SIGN.keys(), date__lte=day)
+    if start:
+        qs = qs.filter(date__gte=start)
+    bal = float(account.Starting_balance or 0)
+    for row in qs.values("IO").annotate(t=Sum("amount")):
+        bal += SIGN[row["IO"]] * float(row["t"] or 0)
+    return bal
+
+
+def card_owed(account, day):
+    """Estimated credit-card balance: purchases minus payments and refunds, never below 0."""
+    owed = 0.0
+    for row in (trans.objects.filter(Accounts_id=account, date__lte=day)
+                .values("IO").annotate(t=Sum("amount"))):
+        amount = float(row["t"] or 0)
+        if row["IO"] in ("expense", "transfer-in"):
+            owed += amount
+        elif row["IO"] in ("credit card payment", "income", "refund or cashback", "transfer-out"):
+            owed -= amount
+    return max(owed, 0.0)
+
+
+def debt_balance(debt, day, payments=None):
+    """Balance on ``as_of``, plus monthly interest, minus payments found since then."""
+    if day < debt.as_of:
+        return float(debt.balance)
+    if payments is None:
+        payments = debt_payments(debt)
+    rate = float(debt.annual_rate or 0) / 100 / 12
+    bal = float(debt.balance)
+    cursor = debt.as_of
+    while cursor < day:
+        nxt = min(cursor + relativedelta(months=1), day)
+        if nxt == cursor + relativedelta(months=1):
+            bal += bal * rate  # a full month of interest
+        bal -= sum(a for d, a in payments if cursor < d <= nxt)
+        cursor = nxt
+    return max(bal, 0.0)
+
+
+def debt_payments(debt):
+    """(date, amount) of payments in the debt's category, from what its owner can see."""
+    if not debt.payment_category:
+        return []
+    from budgetapp.scope import personal
+    rows = (personal(debt.owner).transactions()
+            .filter(category_id__categories_name=debt.payment_category, date__gt=debt.as_of)
+            .exclude(IO__in=["income", "transfer-in"])
+            .values_list("date", "amount"))
+    return [(d, float(a)) for d, a in rows]
+
+
+def summary(scope, day=None):
+    day = day or date.today()
+    accounts = list(scope.accounts().select_related("user_id"))
+    banks = [a for a in accounts if a.account_type in BANK_TYPES]
+    cards = [a for a in accounts if a.account_type in CARD_TYPES]
+
+    assets = []
+    bank_total = sum(bank_balance(a, day) for a in banks)
+    if banks:
+        assets.append({"id": None, "name": "Bank accounts", "kind": "cash", "kind_label": "Chequing & savings",
+                       "tier": "liquid", "value": round(bank_total, 2), "auto": True,
+                       "detail": [{"name": a.account_name, "value": round(bank_balance(a, day), 2)} for a in banks]})
+    for a in assets_for(scope):
+        latest = a.values.all()[0] if a.values.all() else None
+        assets.append({"id": a.id, "name": a.name, "kind": a.kind, "kind_label": KIND_LABEL.get(a.kind, a.kind),
+                       "tier": a.tier, "value": round(asset_value(a, day), 2), "auto": False,
+                       "shared": a.family_id is not None, "owner": a.owner.first_name or a.owner.username,
+                       "updated": latest.date if latest else None})
+
+    debts = []
+    for d in debts_for(scope):
+        debts.append({"id": d.id, "name": d.name, "kind": d.kind, "value": round(debt_balance(d, day), 2),
+                      "start": float(d.balance), "as_of": d.as_of, "rate": d.annual_rate,
+                      "category": d.payment_category, "shared": d.family_id is not None, "auto": False})
+    card_total = sum(card_owed(a, day) for a in cards)
+    if cards:
+        debts.append({"id": None, "name": "Credit cards", "kind": "card", "value": round(card_total, 2), "auto": True,
+                      "detail": [{"name": a.account_name, "value": round(card_owed(a, day), 2)} for a in cards]})
+
+    total_assets = round(sum(a["value"] for a in assets), 2)
+    total_debts = round(sum(d["value"] for d in debts), 2)
+    by_tier = defaultdict(float)
+    for a in assets:
+        by_tier[a["tier"]] += a["value"]
+    tiers = []
+    for key, label in TIERS:
+        value = round(by_tier[key], 2)
+        tiers.append({"key": key, "label": label, "note": TIER_NOTES[key], "value": value,
+                      "pct": round(value * 100 / total_assets, 1) if total_assets else 0})
+    quick = round(by_tier["liquid"] + by_tier["easy"], 2)
+    assets.sort(key=lambda a: -a["value"])
+    debts.sort(key=lambda d: -d["value"])
+    biggest = max(assets, key=lambda a: a["value"], default=None)
+    return {
+        "day": day, "assets": assets, "debts": debts, "tiers": tiers,
+        "total_assets": total_assets, "total_debts": total_debts,
+        "net_worth": round(total_assets - total_debts, 2), "quick": quick,
+        "quick_pct": round(quick * 100 / total_assets, 1) if total_assets else 0,
+        "biggest": biggest,
+    }
+
+
+def history(scope, months=12, today=None):
+    """Assets, debts and net worth at the end of each of the last ``months`` months (plus today)."""
+    today = today or date.today()
+    accounts = list(scope.accounts())
+    banks = [a for a in accounts if a.account_type in BANK_TYPES]
+    cards = [a for a in accounts if a.account_type in CARD_TYPES]
+    assets = list(assets_for(scope))
+    debts = [(d, debt_payments(d)) for d in debts_for(scope)]
+    days = []
+    first = today.replace(day=1)
+    for i in range(months - 1, 0, -1):
+        days.append((first - relativedelta(months=i - 1)) - timedelta(days=1))
+    days.append(today)
+    out = []
+    for day in days:
+        a = sum(bank_balance(x, day) for x in banks) + sum(asset_value(x, day) for x in assets)
+        d = sum(card_owed(x, day) for x in cards) + sum(debt_balance(x, day, p) for x, p in debts)
+        out.append({"label": day.strftime("%b %Y") if day != today else "Today",
+                    "assets": round(a, 2), "debts": round(d, 2), "net": round(a - d, 2)})
+    return out

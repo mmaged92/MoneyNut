@@ -1,0 +1,265 @@
+{% extends "layout.html" %}
+{% load humanize %}
+{% block title %}Net worth{% endblock %}
+
+{% block extra_head %}
+<style>
+  :root { --nw-liquid: #2E9E5B; --nw-easy: #3A86FF; --nw-moderate: #F0A43A; --nw-hard: #6A4BC4; --nw-locked: #B9A3EE; --nw-debt: #D9534F; }
+  :root[data-theme="dark"] { --nw-liquid: #4CC283; --nw-easy: #6FA4FF; --nw-moderate: #F2B45C; --nw-hard: #9B82E8; --nw-locked: #C8B8F2; --nw-debt: #F07A75; }
+  .nw-kpi .mn-kpi-value { font-size: 28px; }
+  .nw-kpi.assets .mn-kpi-value { color: var(--nw-liquid); }
+  .nw-kpi.debts .mn-kpi-value { color: var(--nw-debt); }
+  .nw-kpi.quick .mn-kpi-value { color: var(--nw-hard); }
+  .nw-dot { width: 12px; height: 12px; border-radius: 4px; flex: 0 0 12px; }
+  .nw-tier { display: flex; align-items: center; gap: 12px; padding: 10px 0; border-bottom: 1px solid var(--mn-border); }
+  .nw-tier:last-child { border-bottom: 0; }
+  .nw-tier .nw-name { flex: 1; min-width: 0; }
+  .nw-tier .nw-name strong { display: block; font-weight: 600; }
+  .nw-tier .nw-name span { font-size: 12px; color: var(--mn-muted); }
+  .nw-pct { font-size: 13px; font-weight: 700; padding: 3px 10px; border-radius: 999px; background: var(--mn-surface-2); }
+  .nw-val { font-weight: 700; min-width: 96px; text-align: right; }
+  .nw-ladder { display: flex; height: 34px; border-radius: 10px; overflow: hidden; gap: 2px; }
+  .nw-ladder span { display: flex; align-items: center; justify-content: center; color: #fff; font-weight: 700; font-size: 13px; min-width: 0; overflow: hidden; }
+  .nw-ladder-legend { display: flex; gap: 2px; margin-top: 8px; }
+  .nw-ladder-legend div { font-size: 12px; color: var(--mn-muted); text-align: center; min-width: 0; overflow: hidden; }
+  .nw-ladder-legend strong { display: block; color: var(--mn-text); font-size: 13px; }
+  .nw-row { display: flex; align-items: center; gap: 12px; padding: 9px 0; border-bottom: 1px solid var(--mn-border); }
+  .nw-row:last-child { border-bottom: 0; }
+  .nw-row i.nw-ico { width: 34px; height: 34px; border-radius: 10px; background: var(--mn-surface-2); display: flex; align-items: center; justify-content: center; color: var(--mn-text-2); flex: 0 0 34px; }
+  .nw-row .nw-mid { flex: 1; min-width: 0; }
+  .nw-row .nw-mid strong { display: block; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .nw-row .nw-mid small { color: var(--mn-muted); }
+  .nw-bar { height: 8px; border-radius: 99px; background: var(--mn-surface-2); overflow: hidden; margin-top: 4px; }
+  .nw-bar span { display: block; height: 100%; border-radius: 99px; }
+  .nw-eq { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-around; gap: 8px; text-align: center; }
+  .nw-eq b { display: block; font-size: 22px; }
+  .nw-eq .op { font-size: 24px; color: var(--mn-muted); }
+  .nw-eq .net { background: var(--mn-info-bg); border-radius: 12px; padding: 8px 14px; }
+  .nw-take { background: var(--mn-info-bg); color: var(--mn-info-text); border-color: transparent; }
+  .nw-manage summary { cursor: pointer; list-style: none; }
+  .nw-manage summary::-webkit-details-marker { display: none; }
+  .nw-manage form .row { margin-top: 0; }
+  @media (max-width: 575.98px) { .nw-val { min-width: 0; } .nw-ladder span { font-size: 11px; } }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="mn-page-head">
+  <div>
+    <p class="mn-sub">{% if mn_family_view %}Household · {% endif %}What you own minus what you owe</p>
+    <h1>Net worth</h1>
+  </div>
+  <div class="d-flex flex-wrap gap-2">
+    <button class="btn btn-primary" type="button" data-bs-toggle="collapse" data-bs-target="#nwAddAsset" aria-expanded="false" aria-controls="nwAddAsset"><i class="fa-solid fa-plus" aria-hidden="true"></i> Something you own</button>
+    <button class="btn btn-outline-secondary" type="button" data-bs-toggle="collapse" data-bs-target="#nwAddDebt" aria-expanded="false" aria-controls="nwAddDebt"><i class="fa-solid fa-plus" aria-hidden="true"></i> A debt</button>
+  </div>
+</div>
+
+{% if msg %}<div class="alert {% if msg.ok %}alert-success{% else %}alert-danger{% endif %}" role="status">{{ msg.text }}</div>{% endif %}
+
+<div class="collapse" id="nwAddAsset">
+  <section class="card mb-3">
+    <h2 class="h6">Add something you own</h2>
+    <form method="post" action="{% url 'nw_asset_add' %}" class="row g-2 align-items-end">{% csrf_token %}
+      <div class="col-sm-6 col-lg-3"><label class="form-label" for="aName">Name</label><input class="form-control" id="aName" name="name" placeholder="e.g. House, Egypt flat, TFSA" required></div>
+      <div class="col-sm-6 col-lg-3"><label class="form-label" for="aKind">Type</label>
+        <select class="form-select" id="aKind" name="kind">{% for k, label in kinds %}<option value="{{ k }}">{{ label }}</option>{% endfor %}</select></div>
+      <div class="col-sm-6 col-lg-2"><label class="form-label" for="aTier">How liquid</label>
+        <select class="form-select" id="aTier" name="tier">{% for k, label in tiers_choices %}<option value="{{ k }}">{{ label }}</option>{% endfor %}</select></div>
+      <div class="col-sm-3 col-lg-2"><label class="form-label" for="aValue">Value ($)</label><input class="form-control" id="aValue" name="value" inputmode="decimal" required></div>
+      <div class="col-sm-3 col-lg-2"><label class="form-label" for="aDate">As of</label><input class="form-control" id="aDate" type="date" name="date" value="{{ today|date:'Y-m-d' }}"></div>
+      <div class="col-12">{% include "_family_checkbox.html" with form_id="A" %}</div>
+      <div class="col-12"><button class="btn btn-primary" type="submit">Add</button></div>
+    </form>
+  </section>
+</div>
+
+<div class="collapse" id="nwAddDebt">
+  <section class="card mb-3">
+    <h2 class="h6">Add a debt</h2>
+    <p class="small text-muted">Enter the balance from a recent statement. MoneyNut then lowers it with every payment it finds in the category you pick, and adds interest if you give the rate.</p>
+    <form method="post" action="{% url 'nw_debt_add' %}" class="row g-2 align-items-end">{% csrf_token %}
+      <div class="col-sm-6 col-lg-3"><label class="form-label" for="dName">Name</label><input class="form-control" id="dName" name="name" placeholder="e.g. Mortgage" required></div>
+      <div class="col-sm-6 col-lg-2"><label class="form-label" for="dKind">Type</label>
+        <select class="form-select" id="dKind" name="kind">{% for k, label in debt_kinds %}<option value="{{ k }}">{{ label }}</option>{% endfor %}</select></div>
+      <div class="col-sm-4 col-lg-2"><label class="form-label" for="dBal">Balance ($)</label><input class="form-control" id="dBal" name="balance" inputmode="decimal" required></div>
+      <div class="col-sm-4 col-lg-2"><label class="form-label" for="dAsOf">On date</label><input class="form-control" id="dAsOf" type="date" name="as_of" value="{{ today|date:'Y-m-d' }}"></div>
+      <div class="col-sm-4 col-lg-1"><label class="form-label" for="dRate">Rate %</label><input class="form-control" id="dRate" name="rate" inputmode="decimal" placeholder="4.5"></div>
+      <div class="col-sm-12 col-lg-2"><label class="form-label" for="dCat">Payments category</label>
+        <select class="form-select" id="dCat" name="category"><option value="">None</option>{% for c in categories %}<option value="{{ c }}">{{ c }}</option>{% endfor %}</select></div>
+      <div class="col-12">{% include "_family_checkbox.html" with form_id="D" %}</div>
+      <div class="col-12"><button class="btn btn-primary" type="submit">Add</button></div>
+    </form>
+  </section>
+</div>
+
+<div class="mn-kpis">
+  <section class="card mn-kpi nw-kpi assets"><h2>Total assets</h2><p class="mn-kpi-value">{{ total_assets|floatformat:0|intcomma }}$</p><p class="mn-kpi-note">{{ assets|length }} item{{ assets|length|pluralize }}</p></section>
+  <section class="card mn-kpi nw-kpi debts"><h2>Total debts</h2><p class="mn-kpi-value">{{ total_debts|floatformat:0|intcomma }}$</p><p class="mn-kpi-note">{{ debts|length }} debt{{ debts|length|pluralize }}</p></section>
+  <section class="card mn-kpi mn-kpi-hero"><h2>Net worth</h2><p class="mn-kpi-value">{{ net_worth|floatformat:0|intcomma }}$</p><p class="mn-kpi-note">Assets minus debts</p></section>
+  <section class="card mn-kpi nw-kpi quick"><h2>Quick-access assets</h2><p class="mn-kpi-value">{{ quick|floatformat:0|intcomma }}$</p><p class="mn-kpi-note">{{ quick_pct }}% liquid or easy to liquidate</p></section>
+</div>
+
+{% if not assets and not debts %}
+<section class="card mb-3"><div class="mn-empty">
+  <div class="mn-empty-icon" aria-hidden="true"><i class="fa-solid fa-scale-balanced"></i></div>
+  <h3>Start your net worth</h3>
+  <p>Add what you own (house, car, investments, gold, retirement plans) and your debts. Bank accounts and credit cards are added for you.</p>
+</div></section>
+{% endif %}
+
+<div class="mn-grid-2b">
+  <section class="card">
+    <div class="mn-panel-head"><h2>Liquidity breakdown</h2><span class="mn-hint">How quickly you can get to it</span></div>
+    <div class="row g-3 align-items-center">
+      <div class="col-md-5"><div id="nwDonut" style="height: 230px" data-empty-title="Nothing yet" data-empty-text="Add something you own to see the split."></div></div>
+      <div class="col-md-7">
+        {% for t in tiers %}
+        <div class="nw-tier">
+          <span class="nw-dot" style="background: var(--nw-{{ t.key }})"></span>
+          <span class="nw-name"><strong>{{ t.label }}</strong><span>{{ t.note }}</span></span>
+          <span class="nw-pct">{{ t.pct }}%</span>
+          <span class="nw-val">{{ t.value|floatformat:0|intcomma }}$</span>
+        </div>
+        {% endfor %}
+      </div>
+    </div>
+  </section>
+  <section class="card">
+    <div class="mn-panel-head"><h2>Net worth over time</h2><span class="mn-hint">End of each month</span></div>
+    <div id="nwTrend" style="height: 300px"></div>
+  </section>
+</div>
+
+<section class="card mb-3">
+  <div class="mn-panel-head"><h2>Liquidity ladder</h2><span class="mn-hint">Most to least accessible</span></div>
+  {% if total_assets %}
+  <div class="nw-ladder" role="img" aria-label="{% for t in tiers %}{{ t.label }} {{ t.pct }}%{% if not forloop.last %}, {% endif %}{% endfor %}">
+    {% for t in tiers %}{% if t.pct %}<span style="flex: {{ t.pct }} 1 0; background: var(--nw-{{ t.key }})">{% if t.pct >= 6 %}{{ t.pct|floatformat:0 }}%{% endif %}</span>{% endif %}{% endfor %}
+  </div>
+  <div class="nw-ladder-legend">
+    {% for t in tiers %}{% if t.pct %}<div style="flex: {{ t.pct }} 1 0; min-width: 64px">{{ t.label }}<strong>{{ t.value|floatformat:0|intcomma }}$</strong></div>{% endif %}{% endfor %}
+  </div>
+  {% else %}<p class="text-muted mb-0">Add something you own to see the ladder.</p>{% endif %}
+</section>
+
+<div class="mn-grid-2">
+  <section class="card">
+    <div class="mn-panel-head"><h2>What you own</h2><span class="nw-pct" style="color: var(--nw-liquid)">Total {{ total_assets|floatformat:0|intcomma }}$</span></div>
+    {% for a in assets %}
+    <div class="nw-row">
+      <i class="fa-solid {{ a.icon }} nw-ico" aria-hidden="true"></i>
+      <div class="nw-mid">
+        <strong>{{ a.name }}</strong>
+        <small>{{ a.kind_label }}{% if a.auto %} · from your accounts{% elif a.shared %} · household{% endif %}{% if a.updated %} · {{ a.updated|date:"M j, Y" }}{% endif %}</small>
+        <div class="nw-bar"><span style="width: {{ a.bar }}%; background: var(--nw-{{ a.tier }})"></span></div>
+      </div>
+      <span class="nw-val">{{ a.value|floatformat:2|intcomma }}$</span>
+    </div>
+    {% empty %}<p class="text-muted mb-0">Nothing yet.</p>{% endfor %}
+  </section>
+  <div class="d-flex flex-column gap-3">
+    <section class="card">
+      <div class="mn-panel-head"><h2>What you owe</h2><span class="nw-pct" style="color: var(--nw-debt)">Total {{ total_debts|floatformat:0|intcomma }}$</span></div>
+      {% for d in debts %}
+      <div class="nw-row">
+        <i class="fa-solid {{ d.icon }} nw-ico" aria-hidden="true"></i>
+        <div class="nw-mid">
+          <strong>{{ d.name }}</strong>
+          <small>{% if d.auto %}Estimated from your statements{% else %}From {{ d.start|floatformat:0|intcomma }}$ on {{ d.as_of|date:"M j, Y" }}{% if d.category %}, minus "{{ d.category }}" payments{% endif %}{% endif %}</small>
+          <div class="nw-bar"><span style="width: {{ d.bar }}%; background: var(--nw-debt)"></span></div>
+        </div>
+        <span class="nw-val">{{ d.value|floatformat:2|intcomma }}$</span>
+      </div>
+      {% empty %}<p class="text-muted mb-0">No debts added.</p>{% endfor %}
+    </section>
+    <section class="card">
+      <div class="nw-eq" aria-label="Assets minus debts equals net worth">
+        <div><b style="color: var(--nw-liquid)">{{ total_assets|floatformat:0|intcomma }}$</b><small class="text-muted">Assets</small></div>
+        <span class="op">−</span>
+        <div><b style="color: var(--nw-debt)">{{ total_debts|floatformat:0|intcomma }}$</b><small class="text-muted">Debts</small></div>
+        <span class="op">=</span>
+        <div class="net"><b>{{ net_worth|floatformat:0|intcomma }}$</b><small class="text-muted">Net worth</small></div>
+      </div>
+    </section>
+    {% if total_assets %}
+    <section class="card nw-take">
+      <strong><i class="fa-regular fa-star" aria-hidden="true"></i> Key takeaway</strong>
+      <p class="mb-0 mt-1">About <strong>{{ quick_pct }}%</strong> of what you own is liquid or easy to liquidate ({{ quick|floatformat:0|intcomma }}$).
+        {{ tier_pct.hard }}% is in property that is hard to sell quickly{% if tier_pct.moderate %}, {{ tier_pct.moderate }}% would take some time to sell (like the car){% endif %}{% if tier_pct.locked %}, and {{ tier_pct.locked }}% is locked in retirement plans{% endif %}.{% if biggest %} Your biggest item is {{ biggest.name }}.{% endif %}</p>
+    </section>
+    {% endif %}
+  </div>
+</div>
+
+<section class="card nw-manage">
+  <div class="mn-panel-head"><h2>Update values</h2><span class="mn-hint">Each update is kept, so the chart shows your history</span></div>
+  {% for a in my_assets %}
+  <details class="border-bottom py-2">
+    <summary class="d-flex align-items-center gap-2"><i class="fa-solid fa-pen fa-xs text-muted" aria-hidden="true"></i> <strong>{{ a.name }}</strong> <small class="text-muted">{{ a.get_kind_display }} · {{ a.get_tier_display }}{% if a.family_id %} · household{% endif %}</small></summary>
+    <form method="post" action="{% url 'nw_asset_update' a.pk %}" class="row g-2 align-items-end mt-1">{% csrf_token %}
+      <div class="col-sm-6 col-lg-3"><label class="form-label" for="an{{ a.pk }}">Name</label><input class="form-control" id="an{{ a.pk }}" name="name" value="{{ a.name }}"></div>
+      <div class="col-sm-6 col-lg-3"><label class="form-label" for="ak{{ a.pk }}">Type</label><select class="form-select" id="ak{{ a.pk }}" name="kind">{% for k, label in kinds %}<option value="{{ k }}" {% if k == a.kind %}selected{% endif %}>{{ label }}</option>{% endfor %}</select></div>
+      <div class="col-sm-6 col-lg-2"><label class="form-label" for="at{{ a.pk }}">How liquid</label><select class="form-select" id="at{{ a.pk }}" name="tier">{% for k, label in tiers_choices %}<option value="{{ k }}" {% if k == a.tier %}selected{% endif %}>{{ label }}</option>{% endfor %}</select></div>
+      <div class="col-sm-3 col-lg-2"><label class="form-label" for="av{{ a.pk }}">New value ($)</label><input class="form-control" id="av{{ a.pk }}" name="value" inputmode="decimal" placeholder="unchanged"></div>
+      <div class="col-sm-3 col-lg-2"><label class="form-label" for="ad{{ a.pk }}">As of</label><input class="form-control" id="ad{{ a.pk }}" type="date" name="date" value="{{ today|date:'Y-m-d' }}"></div>
+      {% if mn_has_joint %}<div class="col-12"><input type="hidden" name="family_present" value="1"><div class="form-check"><input class="form-check-input" type="checkbox" name="family" value="1" id="af{{ a.pk }}" {% if a.family_id %}checked{% endif %}><label class="form-check-label" for="af{{ a.pk }}">Household item (your partner can see and edit it)</label></div></div>{% endif %}
+      <div class="col-12 d-flex gap-2"><button class="btn btn-primary btn-sm" type="submit">Save</button><button class="btn btn-outline-danger btn-sm" type="submit" name="delete" value="1">Remove</button></div>
+    </form>
+  </details>
+  {% endfor %}
+  {% for d in my_debts %}
+  <details class="border-bottom py-2">
+    <summary class="d-flex align-items-center gap-2"><i class="fa-solid fa-pen fa-xs text-muted" aria-hidden="true"></i> <strong>{{ d.name }}</strong> <small class="text-muted">{{ d.get_kind_display }}{% if d.family_id %} · household{% endif %}</small></summary>
+    <form method="post" action="{% url 'nw_debt_update' d.pk %}" class="row g-2 align-items-end mt-1">{% csrf_token %}
+      <div class="col-sm-6 col-lg-3"><label class="form-label" for="dn{{ d.pk }}">Name</label><input class="form-control" id="dn{{ d.pk }}" name="name" value="{{ d.name }}"></div>
+      <div class="col-sm-6 col-lg-2"><label class="form-label" for="db{{ d.pk }}">New statement balance</label><input class="form-control" id="db{{ d.pk }}" name="balance" inputmode="decimal" placeholder="unchanged"></div>
+      <div class="col-sm-4 col-lg-2"><label class="form-label" for="dd{{ d.pk }}">On date</label><input class="form-control" id="dd{{ d.pk }}" type="date" name="as_of" value="{{ today|date:'Y-m-d' }}"></div>
+      <div class="col-sm-4 col-lg-2"><label class="form-label" for="dr{{ d.pk }}">Rate %</label><input class="form-control" id="dr{{ d.pk }}" name="rate" inputmode="decimal" value="{{ d.annual_rate|default_if_none:'' }}"></div>
+      <div class="col-sm-4 col-lg-3"><label class="form-label" for="dc{{ d.pk }}">Payments category</label><select class="form-select" id="dc{{ d.pk }}" name="category"><option value="">None</option>{% for c in categories %}<option value="{{ c }}" {% if c == d.payment_category %}selected{% endif %}>{{ c }}</option>{% endfor %}</select></div>
+      {% if mn_has_joint %}<div class="col-12"><input type="hidden" name="family_present" value="1"><div class="form-check"><input class="form-check-input" type="checkbox" name="family" value="1" id="dfam{{ d.pk }}" {% if d.family_id %}checked{% endif %}><label class="form-check-label" for="dfam{{ d.pk }}">Household debt (your partner can see and edit it)</label></div></div>{% endif %}
+      <div class="col-12 d-flex gap-2"><button class="btn btn-primary btn-sm" type="submit">Save</button><button class="btn btn-outline-danger btn-sm" type="submit" name="delete" value="1">Remove</button></div>
+    </form>
+  </details>
+  {% endfor %}
+  {% if not my_assets and not my_debts %}<p class="text-muted mb-0">Items you add appear here so you can update them.</p>{% endif %}
+</section>
+
+{{ tiers|json_script:"nwTiers" }}
+{{ history|json_script:"nwHistory" }}
+{{ default_tier|json_script:"nwDefaultTier" }}
+{% endblock %}
+
+{% block extra_scripts %}
+{% load static %}
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.js"></script>
+<script src="{% static 'js/mncharts.js' %}"></script>
+<script>
+(function () {
+  function css(name) { return getComputedStyle(document.documentElement).getPropertyValue(name).trim(); }
+  var tiers = JSON.parse(document.getElementById('nwTiers').textContent);
+  var hist = JSON.parse(document.getElementById('nwHistory').textContent);
+  function draw() {
+    new MNChart('nwDonut', {
+      legend: { hidden: true },
+      data: [{ type: 'doughnut', yValueFormatString: '#,##0$', dataPoints: tiers.filter(function (t) { return t.value > 0; }).map(function (t) {
+        return { label: t.label, y: t.value, color: css('--nw-' + t.key) };
+      }) }],
+    }).render();
+    new MNChart('nwTrend', {
+      toolTip: { shared: true },
+      data: [
+        { type: 'line', name: 'Net worth', showInLegend: true, yValueFormatString: '#,##0$', dataPoints: hist.map(function (h) { return { label: h.label, y: h.net }; }) },
+        { type: 'line', name: 'Assets', showInLegend: true, yValueFormatString: '#,##0$', dataPoints: hist.map(function (h) { return { label: h.label, y: h.assets }; }) },
+        { type: 'line', name: 'Debts', showInLegend: true, yValueFormatString: '#,##0$', dataPoints: hist.map(function (h) { return { label: h.label, y: h.debts }; }) },
+      ],
+    }).render();
+  }
+  draw();
+  // Picking a type suggests how liquid it is.
+  var defaults = JSON.parse(document.getElementById('nwDefaultTier').textContent);
+  var kind = document.getElementById('aKind'), tier = document.getElementById('aTier');
+  if (kind && tier) { kind.addEventListener('change', function () { tier.value = defaults[kind.value] || tier.value; }); tier.value = defaults[kind.value]; }
+})();
+</script>
+{% endblock %}

@@ -43,6 +43,7 @@
     /^\/expense\/(monthly_view|annual_view|saving_goal|accounts_view)/.test(path) ? 'reports' :
     /^\/(target|saving)\b|^\/trans\/keyword/.test(path) ? 'budgets' :
     /^\/expense\/insights/.test(path) ? 'insights' :
+    /^\/networth/.test(path) ? 'networth' :
     /^\/accounts/.test(path) ? 'accounts' :
     /^\/family/.test(path) ? 'family' : '';
   if (section) {

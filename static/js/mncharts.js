@@ -252,7 +252,7 @@
       }
     }
 
-    var showLegend = isPie || series.some(function (s) { return s.showInLegend; });
+    var showLegend = (isPie || series.some(function (s) { return s.showInLegend; })) && !(o.legend && o.legend.hidden);
     // Pages with their own panel heading don't need the chart's title too.
     var card = this.container.closest('.card');
     var titleText = card && card.querySelector('.mn-panel-head') ? '' : (o.title && o.title.text);
