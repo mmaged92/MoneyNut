@@ -1,0 +1,8 @@
+{% comment %}"Family" tick box on budget, income and saving forms (only once a joint account exists).{% endcomment %}
+{% if mn_has_joint %}
+<input type="hidden" name="family_present" value="1">
+<div class="form-check my-2 text-start">
+  <input class="form-check-input" type="checkbox" name="family" value="1" id="mnFamilyRow{{ form_id|default:'' }}" {% if mn_family_view %}checked{% endif %}>
+  <label class="form-check-label" for="mnFamilyRow{{ form_id|default:'' }}"><i class="fa-solid fa-user-group" aria-hidden="true"></i> Family: shared with your joint-account partner, who can see and edit it</label>
+</div>
+{% endif %}

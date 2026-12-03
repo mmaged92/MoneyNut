@@ -1,4 +1,4 @@
-from django.shortcuts import render, redirect
+from django.shortcuts import get_object_or_404, render, redirect
 from django.db.models import Q, Sum
 from trans.models import trans
 from django.contrib.auth.decorators import login_required
@@ -9,7 +9,7 @@ import json
 from .models import SavingTarget, SavingGoal, expectedIncome
 from accounts.models import Accounts
 from family.models import familyMemebers
-from budgetapp.scope import get_scope, visible_accounts
+from budgetapp.scope import get_scope, visible_accounts, family_for_request
 from django.urls import reverse
 from . import income_detect
 month_dict = {
@@ -96,7 +96,7 @@ def saving_monthly_target(request):
         date_string= date_end
         date_end = datetime.strptime(date_string, date_format)       
         
-        saving_target_insert(request.user,freq, saving_amount, start_date, date_end, family=get_scope(request).family_for_new_rows())
+        saving_target_insert(request.user,freq, saving_amount, start_date, date_end, family=family_for_request(request))
         
         
     if familyMemebers.objects.filter(user_id=request.user).exists():
@@ -136,11 +136,11 @@ def delete_saving(request):
         data = json.loads(request.body)
         saving_target_id = data.get('target_id')
         try:
-            update = SavingTarget.objects.filter(get_scope(request).sq).get(id=saving_target_id)
+            update = get_object_or_404(SavingTarget.objects.filter(get_scope(request).sq), id=saving_target_id)
             update.delete()
         except:
             for id in saving_target_id:
-                update = SavingTarget.objects.filter(get_scope(request).sq).get(id=id)
+                update = get_object_or_404(SavingTarget.objects.filter(get_scope(request).sq), id=id)
                 update.delete()
         return JsonResponse({'status': 'deleted'})
     return JsonResponse({'error': 'Invalid method'}, status=405)
@@ -154,7 +154,7 @@ def saving_target_update(request):
         data = json.loads(request.body)
         newValue = data.get('newValue')
         saving_target_id = data.get('saving_target_id')
-        update = SavingTarget.objects.filter(get_scope(request).sq).get(id=saving_target_id)
+        update = get_object_or_404(SavingTarget.objects.filter(get_scope(request).sq), id=saving_target_id)
         update.Saving_target = newValue
         update.save()
         return JsonResponse({'status':'updated','newValue':newValue})
@@ -171,7 +171,7 @@ def date_update(request):
         month= date.month
         month = month_dict[month]   
         saving_target_id = data.get('saving_target_id')
-        update = SavingTarget.objects.filter(get_scope(request).sq).get(id=saving_target_id)
+        update = get_object_or_404(SavingTarget.objects.filter(get_scope(request).sq), id=saving_target_id)
         update.date = newValue
         update.year = year
         update.month = month
@@ -190,7 +190,7 @@ def freq_update(request):
 
         if newValue not in ('annually', 'monthly', 'semi-monthly', 'bi-weekly'):
             return JsonResponse({'error': 'Unknown frequency'}, status=400)
-        update = SavingTarget.objects.filter(get_scope(request).sq).get(id=saving_target_id)
+        update = get_object_or_404(SavingTarget.objects.filter(get_scope(request).sq), id=saving_target_id)
         update.frequency = newValue
         update.save()
         return JsonResponse({'status':'updated','newValue':newValue})
@@ -275,7 +275,7 @@ def income_view(request):
         start_date = datetime.strptime(date_string, date_format)
         start_date=start_date.replace(day=15)
         
-        income_insert(request.user,freq, saving_amount, start_date, date_end, family=get_scope(request).family_for_new_rows())
+        income_insert(request.user,freq, saving_amount, start_date, date_end, family=family_for_request(request))
         return redirect("income_view")
         
     if familyMemebers.objects.filter(user_id=request.user).exists():
@@ -283,15 +283,17 @@ def income_view(request):
     else:
         isfamily = False
     return render(request, 'saving/income.html',{'frequency':distribution,"isfamily":isfamily,
-                                                 "detected": income_detect.detect(request.user)})
+                                                 "detected": income_detect.detect(get_scope(request))})
 
 
 @login_required
 def add_detected_income(request):
     """Add the expected-income entries for one (or every) detected recurring income source."""
     if request.method == "POST":
-        keys = [request.POST.get("key")] if request.POST.get("key") else [s["key"] for s in income_detect.detect(request.user)]
-        added = sum(income_detect.add_to_expected(request.user, k) for k in keys)
+        scope = get_scope(request)
+        keys = [request.POST.get("key")] if request.POST.get("key") else [s["key"] for s in income_detect.detect(scope)]
+        family = family_for_request(request)
+        added = sum(income_detect.add_to_expected(scope, k, family=family) for k in keys)
         return redirect(f"{reverse('income_view')}?added={added}")
     return redirect("income_view")
 
@@ -322,11 +324,11 @@ def delete_income(request):
         data = json.loads(request.body)
         income_id = data.get('income_id')
         try:
-            update = expectedIncome.objects.filter(get_scope(request).sq).get(id=income_id)
+            update = get_object_or_404(expectedIncome.objects.filter(get_scope(request).sq), id=income_id)
             update.delete()
         except:
             for id in income_id:
-                update = expectedIncome.objects.filter(get_scope(request).sq).get(id=id)
+                update = get_object_or_404(expectedIncome.objects.filter(get_scope(request).sq), id=id)
                 update.delete()
         return JsonResponse({'status': 'deleted'})
     return JsonResponse({'error': 'Invalid method'}, status=405)
@@ -340,7 +342,7 @@ def income_update(request):
         data = json.loads(request.body)
         newValue = data.get('newValue')
         income_id = data.get('income_id')
-        update = expectedIncome.objects.filter(get_scope(request).sq).get(id=income_id)
+        update = get_object_or_404(expectedIncome.objects.filter(get_scope(request).sq), id=income_id)
         update.Expected_income = newValue
         update.save()
         return JsonResponse({'status':'updated','newValue':newValue})
@@ -356,7 +358,7 @@ def income_date_update(request):
         year = date.year
         month= date.month
         income_id = data.get('income_id')
-        update = expectedIncome.objects.filter(get_scope(request).sq).get(id=income_id)
+        update = get_object_or_404(expectedIncome.objects.filter(get_scope(request).sq), id=income_id)
         update.date = newValue
         update.year = year
         update.month = month
@@ -374,19 +376,19 @@ def income_freq_update(request):
         year = data.get('year')
 
         if newValue == 'annually':
-            update = expectedIncome.objects.filter(get_scope(request).sq).get(id=income_id)
+            update = get_object_or_404(expectedIncome.objects.filter(get_scope(request).sq), id=income_id)
             update.frequency = 'annually'
             update.save()
         elif newValue == 'monthly':
-            update = expectedIncome.objects.filter(get_scope(request).sq).get(id=income_id)
+            update = get_object_or_404(expectedIncome.objects.filter(get_scope(request).sq), id=income_id)
             update.frequency = 'monthly'
             update.save()
         elif newValue == 'bi-weekly':
-            update = expectedIncome.objects.filter(get_scope(request).sq).get(id=income_id)
+            update = get_object_or_404(expectedIncome.objects.filter(get_scope(request).sq), id=income_id)
             update.frequency = 'bi-weekly'
             update.save()           
         else:
-            update = expectedIncome.objects.filter(get_scope(request).sq).get(id=income_id)
+            update = get_object_or_404(expectedIncome.objects.filter(get_scope(request).sq), id=income_id)
             update.frequency = 'semi-monthly'
             update.save()           
         return JsonResponse({'status':'updated','newValue':newValue})
@@ -422,7 +424,7 @@ def goal_view(request):
         
         
         account = visible_accounts(user).filter(account_name=account_name).first()
-        setSavingGoal(user, goal_name, goal_amount,account, due_date,datetime.today(), family=get_scope(request).family_for_new_rows())
+        setSavingGoal(user, goal_name, goal_amount,account, due_date,datetime.today(), family=family_for_request(request))
         return redirect("goal_view")
     
     account_list = get_scope(request).accounts()
@@ -451,11 +453,11 @@ def goal_delete(request):
         data = json.loads(request.body)
         goal_id = data.get('goal_id')
         try:
-            update = SavingGoal.objects.filter(get_scope(request).sq).get(id=goal_id)
+            update = get_object_or_404(SavingGoal.objects.filter(get_scope(request).sq), id=goal_id)
             update.delete()
         except:
             for id in goal_id:
-                update = SavingGoal.objects.filter(get_scope(request).sq).get(id=id)
+                update = get_object_or_404(SavingGoal.objects.filter(get_scope(request).sq), id=id)
                 update.delete()
         return JsonResponse({'status': 'deleted'})
     return JsonResponse({'error': 'Invalid method'}, status=405)      
@@ -468,7 +470,7 @@ def goal_name_update(request):
         goal_id = data.get('goal_id')
         newValue = data.get('newValue')
         
-        update = SavingGoal.objects.filter(get_scope(request).sq).get(id=goal_id)
+        update = get_object_or_404(SavingGoal.objects.filter(get_scope(request).sq), id=goal_id)
         update.Goal_name = newValue
         update.save()
         return JsonResponse({'status': 'updated','newValue':newValue})
@@ -493,7 +495,7 @@ def goal_target_update(request):
         goal_id = data.get('goal_id')
         newValue = data.get('newValue')
         
-        update = SavingGoal.objects.filter(get_scope(request).sq).get(id=goal_id)
+        update = get_object_or_404(SavingGoal.objects.filter(get_scope(request).sq), id=goal_id)
         update.Goal = newValue
         update.save()
         return JsonResponse({'status': 'updated','newValue':newValue})
@@ -508,7 +510,7 @@ def goal_account_update(request):
         newValue = data.get('newValue')
         
         new_account_id = Accounts.objects.get(user_id=user,account_name=newValue)
-        update = SavingGoal.objects.filter(get_scope(request).sq).get(id=goal_id)
+        update = get_object_or_404(SavingGoal.objects.filter(get_scope(request).sq), id=goal_id)
         update.Account = new_account_id
         update.save()
         return JsonResponse({'status': 'updated','newValue':newValue})
@@ -522,7 +524,7 @@ def goal_due_date_update(request):
         goal_id = data.get('goal_id')
         newValue = data.get('newValue')
         
-        update = SavingGoal.objects.filter(get_scope(request).sq).get(id=goal_id)
+        update = get_object_or_404(SavingGoal.objects.filter(get_scope(request).sq), id=goal_id)
         update.due_date = newValue
         update.save()
         return JsonResponse({'status': 'updated','newValue':newValue})

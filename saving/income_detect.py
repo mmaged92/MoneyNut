@@ -58,9 +58,13 @@ def _future_dates(item, today, months=12):
 
 
 def detect(user, today=None):
-    """Recurring income sources still active, with their expected future dates."""
+    """Recurring income sources still active, with their expected future dates.
+    ``user`` may be a Personal/Family scope (Family: income into joint accounts)."""
+    from budgetapp.scope import as_scope
+    scope = as_scope(user)
+    user = scope.user
     today = today or date.today()
-    rows = (trans.objects.filter(user_id=user, IO__in=['income', 'transfer-in'])
+    rows = (scope.transactions().filter(IO__in=['income', 'transfer-in'])
             .values_list('description', 'date', 'amount', 'category_id'))
     sources = []
     for key, item in find_recurring(rows, key_fn=income_key).items():
@@ -70,23 +74,27 @@ def detect(user, today=None):
         dates = _future_dates(item, today)
         if not dates:
             continue
-        added = expectedIncome.objects.filter(user_id=user, date__in=dates).count()
+        added = expectedIncome.objects.filter(scope.sq, date__in=dates).count()
         sources.append({**item, "key": key, "name": key.title(), "next_dates": dates,
                         "frequency_code": FREQ_CODE[item["frequency"]], "already_added": added >= len(dates)})
     return sorted(sources, key=lambda s: -s["typical_amount"])
 
 
-def add_to_expected(user, key, today=None):
-    """Create expected-income entries for one detected source. Returns how many were added."""
-    source = next((s for s in detect(user, today) if s["key"] == key), None)
+def add_to_expected(user, key, today=None, family=None):
+    """Create expected-income entries for one detected source. Returns how many were added.
+    ``family``: the household for Family income, or None for personal."""
+    from budgetapp.scope import as_scope
+    scope = as_scope(user)
+    user = scope.user
+    source = next((s for s in detect(scope, today) if s["key"] == key), None)
     if source is None:
         return 0
-    member = familyMemebers.objects.filter(user_id=user).first()
     added = 0
     for when in source["next_dates"]:
-        if expectedIncome.objects.filter(user_id=user, date=when, Expected_income=source["typical_amount"]).exists():
+        if expectedIncome.objects.filter(user_id=user, family_id=family, date=when,
+                                         Expected_income=source["typical_amount"]).exists():
             continue
-        expectedIncome.objects.create(user_id=user, family_id=None,
+        expectedIncome.objects.create(user_id=user, family_id=family,
                                       frequency=source["frequency_code"], date=when,
                                       month=MONTHS[when.month - 1], year=str(when.year),
                                       Expected_income=source["typical_amount"])
