@@ -10,6 +10,8 @@
   .nw-kpi.assets .mn-kpi-value { color: var(--nw-liquid); }
   .nw-kpi.debts .mn-kpi-value { color: var(--nw-debt); }
   .nw-kpi.quick .mn-kpi-value { color: var(--nw-hard); }
+  .nw-kpi.retire .mn-kpi-value { color: var(--nw-locked); }
+  :root:not([data-theme="dark"]) .nw-kpi.retire .mn-kpi-value { color: #7A5BD0; }
   .nw-dot { width: 12px; height: 12px; border-radius: 4px; flex: 0 0 12px; }
   .nw-tier { display: flex; align-items: center; gap: 12px; padding: 10px 0; border-bottom: 1px solid var(--mn-border); }
   .nw-tier:last-child { border-bottom: 0; }
@@ -66,7 +68,13 @@
         <select class="form-select" id="aKind" name="kind">{% for k, label in kinds %}<option value="{{ k }}">{{ label }}</option>{% endfor %}</select></div>
       <div class="col-sm-6 col-lg-2"><label class="form-label" for="aTier">How liquid</label>
         <select class="form-select" id="aTier" name="tier">{% for k, label in tiers_choices %}<option value="{{ k }}">{{ label }}</option>{% endfor %}</select></div>
-      <div class="col-sm-3 col-lg-2"><label class="form-label" for="aValue">Value ($)</label><input class="form-control" id="aValue" name="value" inputmode="decimal" required></div>
+      <div class="col-sm-4 col-lg-2"><label class="form-label" for="aUnit">Entered as</label>
+        <select class="form-select nw-unit" id="aUnit" name="unit" data-target="a">{% for k, label in units %}<option value="{{ k }}" >{{ label }}</option>{% endfor %}</select></div>
+      <div class="col-sm-4 col-lg-2 nw-money-a"><label class="form-label" for="aCur">Currency</label>
+        <select class="form-select" id="aCur" name="currency">{% for k, label in currencies %}<option value="{{ k }}" >{{ label }}</option>{% endfor %}</select></div>
+      <div class="col-sm-4 col-lg-2 nw-grams-a"><label class="form-label" for="aKarat">Gold karat</label>
+        <select class="form-select" id="aKarat" name="karat">{% for k, label in karats %}<option value="{{ k }}" >{{ label }}</option>{% endfor %}</select></div>
+      <div class="col-sm-3 col-lg-2"><label class="form-label" for="aValue"><span class="nw-money-a">Value</span><span class="nw-grams-a">Grams</span></label><input class="form-control" id="aValue" name="value" inputmode="decimal" required></div>
       <div class="col-sm-3 col-lg-2"><label class="form-label" for="aDate">As of</label><input class="form-control" id="aDate" type="date" name="date" value="{{ today|date:'Y-m-d' }}"></div>
       <div class="col-12">{% include "_family_checkbox.html" with form_id="A" %}</div>
       <div class="col-12"><button class="btn btn-primary" type="submit">Add</button></div>
@@ -97,7 +105,18 @@
   <section class="card mn-kpi nw-kpi assets"><h2>Total assets</h2><p class="mn-kpi-value">{{ total_assets|floatformat:0|intcomma }}$</p><p class="mn-kpi-note">{{ assets|length }} item{{ assets|length|pluralize }}</p></section>
   <section class="card mn-kpi nw-kpi debts"><h2>Total debts</h2><p class="mn-kpi-value">{{ total_debts|floatformat:0|intcomma }}$</p><p class="mn-kpi-note">{{ debts|length }} debt{{ debts|length|pluralize }}</p></section>
   <section class="card mn-kpi mn-kpi-hero"><h2>Net worth</h2><p class="mn-kpi-value">{{ net_worth|floatformat:0|intcomma }}$</p><p class="mn-kpi-note">Assets minus debts</p></section>
+  <section class="card mn-kpi nw-kpi retire"><h2>Saved for retirement</h2><p class="mn-kpi-value">{{ retirement|floatformat:0|intcomma }}$</p><p class="mn-kpi-note">{{ retirement_pct }}% of what you own · RRSP, DPSP…</p></section>
   <section class="card mn-kpi nw-kpi quick"><h2>Quick-access assets</h2><p class="mn-kpi-value">{{ quick|floatformat:0|intcomma }}$</p><p class="mn-kpi-note">{{ quick_pct }}% liquid or easy to liquidate</p></section>
+</div>
+
+<div class="d-flex flex-wrap align-items-center gap-2 small text-muted mb-3" id="nwPrices">
+  {% if prices %}
+  <span><i class="fa-solid fa-arrows-rotate" aria-hidden="true"></i> Prices of {{ prices.day|date:"M j" }}:</span>
+  {% if prices.egp_per_cad %}<span class="nw-pct">1 CAD = {{ prices.egp_per_cad }} EGP</span>{% endif %}
+  {% if prices.gold21 %}<span class="nw-pct">Gold 21k {{ prices.gold21|floatformat:2|intcomma }}$/g</span><span class="nw-pct">18k {{ prices.gold18|floatformat:2|intcomma }}$/g</span><span class="nw-pct">24k {{ prices.gold24|floatformat:2|intcomma }}$/g</span>{% endif %}
+  {% else %}<span>No exchange rates or gold price yet.</span>{% endif %}
+  <form method="post" action="{% url 'nw_refresh_prices' %}" class="d-inline">{% csrf_token %}<button class="btn btn-link btn-sm p-0" type="submit">Update now</button></form>
+  <span>· updated automatically every night</span>
 </div>
 
 {% if not assets and not debts %}
@@ -151,7 +170,7 @@
       <i class="fa-solid {{ a.icon }} nw-ico" aria-hidden="true"></i>
       <div class="nw-mid">
         <strong>{{ a.name }}</strong>
-        <small>{{ a.kind_label }}{% if a.auto %} · from your accounts{% elif a.shared %} · household{% endif %}{% if a.updated %} · {{ a.updated|date:"M j, Y" }}{% endif %}</small>
+        <small>{{ a.kind_label }}{% if a.native %} · {{ a.native }}{% endif %}{% if a.auto %} · from your accounts{% elif a.shared %} · household{% endif %}{% if a.updated %} · {{ a.updated|date:"M j, Y" }}{% endif %}</small>
         <div class="nw-bar"><span style="width: {{ a.bar }}%; background: var(--nw-{{ a.tier }})"></span></div>
       </div>
       <span class="nw-val">{{ a.value|floatformat:2|intcomma }}$</span>
@@ -201,7 +220,13 @@
       <div class="col-sm-6 col-lg-3"><label class="form-label" for="an{{ a.pk }}">Name</label><input class="form-control" id="an{{ a.pk }}" name="name" value="{{ a.name }}"></div>
       <div class="col-sm-6 col-lg-3"><label class="form-label" for="ak{{ a.pk }}">Type</label><select class="form-select" id="ak{{ a.pk }}" name="kind">{% for k, label in kinds %}<option value="{{ k }}" {% if k == a.kind %}selected{% endif %}>{{ label }}</option>{% endfor %}</select></div>
       <div class="col-sm-6 col-lg-2"><label class="form-label" for="at{{ a.pk }}">How liquid</label><select class="form-select" id="at{{ a.pk }}" name="tier">{% for k, label in tiers_choices %}<option value="{{ k }}" {% if k == a.tier %}selected{% endif %}>{{ label }}</option>{% endfor %}</select></div>
-      <div class="col-sm-3 col-lg-2"><label class="form-label" for="av{{ a.pk }}">New value ($)</label><input class="form-control" id="av{{ a.pk }}" name="value" inputmode="decimal" placeholder="unchanged"></div>
+      <div class="col-sm-4 col-lg-2"><label class="form-label" for="e{{ a.pk }}Unit">Entered as</label>
+        <select class="form-select nw-unit" id="e{{ a.pk }}Unit" name="unit" data-target="e{{ a.pk }}">{% for k, label in units %}<option value="{{ k }}" {% if k == a.unit %}selected{% endif %}>{{ label }}</option>{% endfor %}</select></div>
+      <div class="col-sm-4 col-lg-2 nw-money-e{{ a.pk }}"><label class="form-label" for="e{{ a.pk }}Cur">Currency</label>
+        <select class="form-select" id="e{{ a.pk }}Cur" name="currency">{% for k, label in currencies %}<option value="{{ k }}" {% if k == a.currency %}selected{% endif %}>{{ label }}</option>{% endfor %}</select></div>
+      <div class="col-sm-4 col-lg-2 nw-grams-e{{ a.pk }}"><label class="form-label" for="e{{ a.pk }}Karat">Gold karat</label>
+        <select class="form-select" id="e{{ a.pk }}Karat" name="karat">{% for k, label in karats %}<option value="{{ k }}" {% if k == a.karat %}selected{% endif %}>{{ label }}</option>{% endfor %}</select></div>
+      <div class="col-sm-3 col-lg-2"><label class="form-label" for="av{{ a.pk }}">New value <small class="text-muted">({% if a.unit == 'grams' %}grams{% else %}{{ a.currency }}{% endif %})</small></label><input class="form-control" id="av{{ a.pk }}" name="value" inputmode="decimal" placeholder="unchanged"></div>
       <div class="col-sm-3 col-lg-2"><label class="form-label" for="ad{{ a.pk }}">As of</label><input class="form-control" id="ad{{ a.pk }}" type="date" name="date" value="{{ today|date:'Y-m-d' }}"></div>
       {% if mn_has_joint %}<div class="col-12"><input type="hidden" name="family_present" value="1"><div class="form-check"><input class="form-check-input" type="checkbox" name="family" value="1" id="af{{ a.pk }}" {% if a.family_id %}checked{% endif %}><label class="form-check-label" for="af{{ a.pk }}">Household item (your partner can see and edit it)</label></div></div>{% endif %}
       <div class="col-12 d-flex gap-2"><button class="btn btn-primary btn-sm" type="submit">Save</button><button class="btn btn-outline-danger btn-sm" type="submit" name="delete" value="1">Remove</button></div>
@@ -269,6 +294,15 @@
     }).render();
   }
   draw();
+  // "Entered as": money shows the currency; grams of gold shows the karat.
+  function syncUnit(sel) {
+    var p = sel.dataset.target, grams = sel.value === 'grams';
+    document.querySelectorAll('.nw-money-' + p).forEach(function (el) { el.style.display = grams ? 'none' : ''; });
+    document.querySelectorAll('.nw-grams-' + p).forEach(function (el) { el.style.display = grams ? '' : 'none'; });
+  }
+  document.querySelectorAll('.nw-unit').forEach(function (sel) { syncUnit(sel); sel.addEventListener('change', function () { syncUnit(sel); }); });
+  var kindSel = document.getElementById('aKind'), unitSel = document.getElementById('aUnit');
+  if (kindSel && unitSel) kindSel.addEventListener('change', function () { if (kindSel.value === 'gold') { unitSel.value = 'grams'; syncUnit(unitSel); } });
   // Picking a type suggests how liquid it is.
   var defaults = JSON.parse(document.getElementById('nwDefaultTier').textContent);
   var kind = document.getElementById('aKind'), tier = document.getElementById('aTier');

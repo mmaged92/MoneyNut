@@ -1,6 +1,7 @@
 """Background jobs beside the web server, every 15 minutes:
 - email notifications that are due (unusual charges, over budget, bills tomorrow)
 - MoneyNut sensors for Home Assistant (when enabled)
+- exchange rates and gold price for Net worth (once a night, after 9 PM)
 """
 import os
 import subprocess
@@ -19,6 +20,7 @@ def manage(*args):
 time.sleep(30)  # let the web app finish starting
 while True:
     manage("send_notifications")
+    manage("update_prices")
     if SENSORS:
         manage("push_ha_sensors", "--username", os.environ.get("HA_SENSORS_USERNAME", ""))
     time.sleep(INTERVAL)

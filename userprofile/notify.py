@@ -7,7 +7,8 @@ over-budget email once per month, and the bills email once per day.
 from datetime import date, timedelta
 
 from django.conf import settings
-from django.core.mail import send_mail
+from django.core.mail import EmailMultiAlternatives
+from django.template.loader import render_to_string
 from django.db.models import Q
 
 from expense import ha_sensors, insights
@@ -24,13 +25,21 @@ def recipients(user):
     return list(NotificationEmail.objects.filter(user_id=user).values_list('email', flat=True))
 
 
-def _send(user, subject, lines):
+def _send(user, subject, lines, **design):
+    """Send to the user's notification addresses: a designed HTML email plus plain text.
+    ``design``: title, intro, rows [{title, sub, amount, tag, tag_tone}], badge, tone,
+    total, button_label, button_url."""
     to = recipients(user)
     if not to or not email_configured():
         return False
-    body = "\n".join(lines + ["", f"Open MoneyNut: {settings.SITE_URL}",
+    site = settings.SITE_URL.rstrip("/")
+    body = "\n".join(lines + ["", f"Open MoneyNut: {site}",
                               "Change these emails in MoneyNut under Settings → Notifications."])
-    send_mail(f"MoneyNut: {subject}", body, settings.DEFAULT_FROM_EMAIL, to, fail_silently=False)
+    ctx = {"subject": f"MoneyNut: {subject}", "site_url": site, "title": subject[:1].upper() + subject[1:],
+           "preheader": lines[0] if lines else "", "button_url": site, **design}
+    msg = EmailMultiAlternatives(f"MoneyNut: {subject}", body, settings.DEFAULT_FROM_EMAIL, to)
+    msg.attach_alternative(render_to_string("emails/alert.html", ctx), "text/html")
+    msg.send(fail_silently=False)
     return True
 
 
@@ -48,7 +57,15 @@ def unusual_digest(user, profile):
         lines.append(f"{mark}  {t.date:%b %d}  {t.description}  {t.amount:,.2f}$")
         lines.append(f"      {t.alert_reason}")
     lines += ["", f"Review: {settings.SITE_URL}/trans/view/?unusual=1"]
-    if _send(user, f"{len(items)} unusual charge{'s' if len(items) != 1 else ''}", lines):
+    rows = [{"title": t.description, "sub": f"{t.date:%b %d} · {t.alert_reason}", "amount": f"{t.amount:,.2f}$",
+             "tag": "⚠" if t.alert_level == 'warn' else "New", "tag_tone": "warn" if t.alert_level == 'warn' else "info"}
+            for t in items]
+    n = len(items)
+    if _send(user, f"{n} unusual charge{'s' if n != 1 else ''}", lines,
+             title=f"{n} charge{'s' if n != 1 else ''} to check", badge="Unusual spending", tone="warn",
+             intro="These charges look different from your usual spending. If they're fine, mark them as fine in MoneyNut.",
+             rows=rows, button_label="Review charges",
+             button_url=f"{settings.SITE_URL.rstrip('/')}/trans/view/?unusual=1"):
         qs.filter(id__in=[t.id for t in items]).update(alert_emailed=True)
         return len(items)
     return 0
@@ -63,7 +80,14 @@ def over_budget(user, profile, today):
         return 0
     lines = [f"You've spent {s['spent_this_month']:,.2f}$ this month, "
              f"{abs(s['budget_left']):,.2f}$ over your {s['budget_this_month']:,.2f}$ budget."]
-    if _send(user, "over budget this month", lines):
+    if _send(user, "over budget this month", lines, badge="Budget", tone="danger",
+             title="You're over budget this month",
+             intro=lines[0],
+             rows=[{"title": "Spent this month", "amount": f"{s['spent_this_month']:,.2f}$"},
+                   {"title": "Budget", "amount": f"{s['budget_this_month']:,.2f}$"},
+                   {"title": "Over by", "amount": f"{abs(s['budget_left']):,.2f}$"}],
+             button_label="See the monthly report",
+             button_url=f"{settings.SITE_URL.rstrip('/')}/expense/monthly_view"):
         profile.last_over_budget_month = month
         profile.save(update_fields=['last_over_budget_month'])
         return 1
@@ -78,7 +102,15 @@ def bills_tomorrow(user, profile, today):
     if not bills:
         return 0
     lines = ["Due tomorrow:"] + [f"  {b['merchant'].title()}: about {b['typical_amount']:,.2f}$ ({b['frequency']})" for b in bills]
-    if _send(user, f"{len(bills)} bill{'s' if len(bills) != 1 else ''} due tomorrow", lines):
+    total = sum(b['typical_amount'] for b in bills)
+    if _send(user, f"{len(bills)} bill{'s' if len(bills) != 1 else ''} due tomorrow", lines,
+             badge="Bills", tone="info", title=f"{len(bills)} bill{'s' if len(bills) != 1 else ''} due tomorrow",
+             intro=f"Make sure there's money in the account for {tomorrow:%A, %B} {tomorrow.day}.",
+             rows=[{"title": b['merchant'].title(), "sub": f"{b['frequency'].capitalize()} · {b.get('category') or ''}".rstrip(' ·'),
+                    "amount": f"about {b['typical_amount']:,.2f}$"} for b in bills],
+             total=f"Total about {total:,.2f}$" if len(bills) > 1 else "",
+             button_label="See upcoming bills",
+             button_url=f"{settings.SITE_URL.rstrip('/')}/expense/insights/"):
         profile.last_bills_notice = today
         profile.save(update_fields=['last_bills_notice'])
         return len(bills)
@@ -98,4 +130,6 @@ def run_all(today=None):
 
 
 def send_test(user):
-    return _send(user, "test email", ["This is a test. Email notifications from MoneyNut are working."])
+    return _send(user, "test email", ["This is a test. Email notifications from MoneyNut are working."],
+                 badge="Test", title="Your MoneyNut emails are working",
+                 intro="This is a test. Alerts for unusual charges, going over budget and bills due tomorrow will look like this.")

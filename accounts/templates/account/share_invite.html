@@ -1,12 +1,9 @@
-<div style="font-family: Arial, Helvetica, sans-serif; color: #111827; max-width: 520px; line-height: 1.5;">
-  <h2 style="margin: 0 0 12px;">{{ owner_name }} shared an account with you</h2>
-  <p><strong>{{ owner_name }}</strong> wants to share the account <strong>{{ account_name }}</strong> with you on MoneyNut.</p>
-  <p>Once you accept, you'll both see this account and its transactions, and you'll get a Family view with a shared budget. Your other accounts stay private.</p>
-  <p style="margin: 24px 0;">
-    <a href="{{ link }}" style="background: #0B6B53; color: #ffffff; padding: 12px 20px; border-radius: 10px; text-decoration: none; font-weight: bold;">Accept the invitation</a>
-  </p>
-  {% if not has_account %}
-  <p>New to MoneyNut? <a href="{{ signup_link }}">Create your account</a> with this email address first, then open the link above.</p>
-  {% endif %}
-  <p style="color: #6B7280; font-size: 13px;">If you weren't expecting this, you can ignore this email.</p>
-</div>
+{% extends "emails/base.html" %}
+{% block content %}
+<div style="display:inline-block;padding:4px 12px;border-radius:999px;font-size:12px;font-weight:700;margin-bottom:12px;background:#E7F5EF;color:#0B6B53;">Joint account</div>
+<h1 style="margin:0 0 8px;font-size:22px;line-height:1.3;font-weight:700;color:#111827;">{{ owner_name }} shared an account with you</h1>
+<p style="margin:0 0 16px;font-size:15px;line-height:1.5;color:#374151;"><strong>{{ owner_name }}</strong> wants to share <strong>{{ account_name }}</strong> with you on MoneyNut.
+Once you accept, you'll both see this account and its transactions, and you'll get a Family view with a shared budget. Your other accounts stay private.</p>
+{% if not has_account %}<p style="margin:0 0 16px;font-size:14px;line-height:1.5;color:#374151;">New to MoneyNut? <a href="{{ signup_link }}" style="color:#0B6B53;">Create your account</a> with this email address first, then open the button below.</p>{% endif %}
+{% endblock %}
+{% block footer %}If you weren't expecting this, you can ignore this email.{% endblock %}

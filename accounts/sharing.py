@@ -52,6 +52,9 @@ def send_invitation(share, site_url):
         "link": link,
         "has_account": User.objects.filter(email__iexact=share.email).exists(),
         "signup_link": site_url.rstrip("/") + reverse("register"),
+        "site_url": site_url.rstrip("/"), "button_url": link, "button_label": "Accept the invitation",
+        "preheader": f"{owner.get_full_name() or owner.username} shared {share.account.account_name} with you",
+        "subject": "Joint account invitation",
     })
     msg = EmailMessage(subject=f"{owner.first_name or owner.username} shared an account with you on MoneyNut",
                        body=body, from_email=settings.DEFAULT_FROM_EMAIL, to=[share.email])

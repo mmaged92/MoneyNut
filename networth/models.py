@@ -50,6 +50,10 @@ class Asset(models.Model):
     name = models.CharField(max_length=120)
     kind = models.CharField(max_length=20, choices=KINDS, default="other")
     tier = models.CharField(max_length=10, choices=TIERS, default="moderate")
+    # Values are kept in this currency (or in grams of gold) and shown in CAD at today's price.
+    currency = models.CharField(max_length=3, default="CAD")
+    unit = models.CharField(max_length=10, default="money")
+    karat = models.PositiveSmallIntegerField(null=True, blank=True)
     created = models.DateTimeField(auto_now_add=True)
 
     def __str__(self):
@@ -89,3 +93,21 @@ class AccountGroup(models.Model):
     account = models.OneToOneField("accounts.Accounts", on_delete=models.CASCADE, related_name="nw_group")
     kind = models.CharField(max_length=20, choices=KINDS, default="cash")
     tier = models.CharField(max_length=10, choices=TIERS, default="liquid")
+
+
+CURRENCIES = [("CAD", "CAD $"), ("EGP", "EGP (Egyptian pound)"), ("USD", "USD $")]
+UNITS = [("money", "Amount of money"), ("grams", "Grams of gold")]
+KARATS = [(21, "21k"), (18, "18k"), (24, "24k")]
+
+
+class Price(models.Model):
+    """A public price in CAD on one day: 1 unit of a currency (EGP, USD) or
+    1 gram of 24k gold (code GOLD_G). Fetched nightly from free services."""
+    date = models.DateField()
+    code = models.CharField(max_length=10)
+    cad = models.DecimalField(max_digits=18, decimal_places=8)
+    fetched = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=["date", "code"], name="one_price_per_day")]
+        ordering = ["-date"]
