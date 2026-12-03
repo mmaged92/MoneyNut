@@ -13,7 +13,7 @@ from trans.models import trans
 from trans.services import recurring_charges
 
 from . import reports
-from budgetapp.scope import as_scope
+from budgetapp.scope import for_reports
 
 PERIOD_DAYS = {"weekly": 7, "every 2 weeks": 14, "twice a month": 15.22, "monthly": 30.44, "yearly": 365}
 NOT_SPENDING = ['credit card payment', 'refund or cashback', 'transfer', 'income']
@@ -26,7 +26,7 @@ def _month_bounds(day):
 
 def upcoming_bills(user, days=30, today=None):
     """Recurring charges still active, with their next expected dates within ``days``."""
-    scope = as_scope(user)
+    scope = for_reports(user)
     today = today or date.today()
     horizon = today + timedelta(days=days)
     bills = []
@@ -52,7 +52,7 @@ def spending_vs_usual(user, today=None, months=3):
     today = today or date.today()
     first, last = _month_bounds(today)
     hist_start = first - relativedelta(months=months)
-    base = as_scope(user).transactions().filter(IO='expense').exclude(category_id__categories_name__in=NOT_SPENDING)
+    base = for_reports(user).transactions().filter(IO='expense').exclude(category_id__categories_name__in=NOT_SPENDING)
 
     def by_category(start, end):
         return {r['category_id__categories_name'] or 'unassigned': float(r['total'] or 0)
@@ -84,7 +84,7 @@ def balance_trend(user, months=12, today=None):
     for i in range(months - 1, -1, -1):
         d = today - relativedelta(months=i)
         if d.year not in cache:
-            cache[d.year] = reports.balance_by_month(as_scope(user), d.year)
+            cache[d.year] = reports.balance_by_month(for_reports(user), d.year)
         value = list(cache[d.year][d.month - 1].values())[0]
         points.append({"label": d.strftime("%b %Y"), "y": float(value)})
     return points
@@ -92,7 +92,7 @@ def balance_trend(user, months=12, today=None):
 
 def month_forecast(user, today=None):
     """Rough balance at the end of this month: today's balance + expected income - bills - budget left."""
-    scope = as_scope(user)
+    scope = for_reports(user)
     today = today or date.today()
     _, last = _month_bounds(today)
     accounts = scope.accounts().filter(account_type__in=['Chequing', 'Saving'])

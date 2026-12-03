@@ -88,6 +88,30 @@ def get_scope(request):
     return Scope(request.user, request.session.get(SESSION_KEY, PERSONAL))
 
 
+def locked_account_ids(scope):
+    """Retirement accounts (RRSP, DPSP, pension…, or set to "Locked retirement" on Net worth)."""
+    from networth.calc import account_group
+    return [a.id for a in scope.accounts().select_related('nw_group') if account_group(a)[1] == 'locked']
+
+
+def for_reports(user_or_scope):
+    """The scope without retirement accounts: Monthly, Annually, Insights and the dashboard
+    show everyday money and TFSA-style investments only. Transactions pages still show all."""
+    scope = as_scope(user_or_scope)
+    if getattr(scope, 'reports_only', False):
+        return scope
+    locked = locked_account_ids(scope)
+    if locked:
+        scope.tq = scope.tq & ~Q(Accounts_id__in=locked)
+        scope.aq = scope.aq & ~Q(id__in=locked)
+    scope.reports_only = True
+    return scope
+
+
+def report_scope(request):
+    return for_reports(get_scope(request))
+
+
 def personal(user):
     """The Personal scope; used for editing rights and background jobs."""
     return Scope(user, PERSONAL)

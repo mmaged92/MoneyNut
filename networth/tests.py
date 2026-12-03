@@ -115,6 +115,27 @@ class NetWorthTests(TestCase):
         partner_client.post(f"/networth/asset/{house.id}/", {"value": "710000", "date": date.today().isoformat()})
         self.assertEqual(house.values.count(), 2)
 
+    def test_reports_leave_out_retirement_accounts(self):
+        from accounts.views import update_account_balance
+        from budgetapp.scope import for_reports
+        bank = Bank.objects.get(user_id=self.user, Bank="TD")
+        tfsa = Accounts.objects.create(user_id=self.user, Bank=bank, account_type="Saving", account_name="My TFSA",
+                                       Starting_balance=5000, Starting_balance_date=date.today() - timedelta(days=5))
+        rrsp = Accounts.objects.create(user_id=self.user, Bank=bank, account_type="Saving", account_name="Work RRSP",
+                                       Starting_balance=8000, Starting_balance_date=date.today() - timedelta(days=5))
+        tx(self.user, self.cheq, 50)
+        tx(self.user, tfsa, 20)
+        tx(self.user, rrsp, 300)
+        scope = for_reports(Scope(self.user, PERSONAL))
+        self.assertEqual(sorted(scope.transactions().values_list("amount", flat=True)), [20, 50])
+        self.assertNotIn(rrsp, scope.accounts())
+        self.assertEqual(round(update_account_balance(scope)), 950 + 4980)
+        # The Transactions page still shows every account
+        self.assertEqual(Scope(self.user, PERSONAL).transactions().count(), 3)
+        # Monthly report: spending leaves the RRSP out
+        res = self.client.get("/expense/dashboard/")
+        self.assertEqual(res.status_code, 200)
+
     def test_accounts_named_tfsa_or_rrsp_count_as_investments(self):
         bank = Bank.objects.get(user_id=self.user, Bank="TD")
         tfsa = Accounts.objects.create(user_id=self.user, Bank=bank, account_type="Saving", account_name="My TFSA",

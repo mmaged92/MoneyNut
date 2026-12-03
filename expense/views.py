@@ -15,7 +15,7 @@ from accounts.models import Accounts
 from accounts.views import update_account_balance
 from saving.models import SavingGoal, expectedIncome
 from family.models import familyMemebers
-from budgetapp.scope import get_scope
+from budgetapp.scope import report_scope
 
 year_list = list(range(2023,2055))
 
@@ -658,15 +658,15 @@ def Expected_Saving_calc(scope, year, month):
 
 @login_required
 def monthly_get(request):    
-    return JsonResponse(getMonthlyView(get_scope(request), *selected_period(request)), safe=False)
+    return JsonResponse(getMonthlyView(report_scope(request), *selected_period(request)), safe=False)
 
 @login_required
 def category_spent(request):    
-    return JsonResponse(category_spent_pichart(get_scope(request), *selected_period(request)), safe=False)
+    return JsonResponse(category_spent_pichart(report_scope(request), *selected_period(request)), safe=False)
 
 @login_required
 def category_spent_amounts(request):    
-    return JsonResponse(category_pent_bar(get_scope(request), *selected_period(request)), safe=False)
+    return JsonResponse(category_pent_bar(report_scope(request), *selected_period(request)), safe=False)
 
 @login_required
 def category_spent_daily(request):
@@ -674,7 +674,7 @@ def category_spent_daily(request):
         ident = int(request.GET.get('id') or 0)
     except ValueError:
         ident = 0
-    return JsonResponse(category_spent_bar_daily(get_scope(request), *selected_period(request),
+    return JsonResponse(category_spent_bar_daily(report_scope(request), *selected_period(request),
                                                  request.GET.get('kind'), ident), safe=False)
       
 @login_required
@@ -706,7 +706,7 @@ def annual_target_view(request):
 
 @login_required
 def annual_get_target(request):
-    return JsonResponse(get_target_calc(get_scope(request), *selected_period(request)), safe=False)
+    return JsonResponse(get_target_calc(report_scope(request), *selected_period(request)), safe=False)
 
 @login_required
 def category_get_view(request):
@@ -722,17 +722,17 @@ def category_get_view(request):
 
 @login_required
 def spentvstarget(request):
-    return JsonResponse(spentVstargetCalc(get_scope(request), *selected_period(request)), safe=False)
+    return JsonResponse(spentVstargetCalc(report_scope(request), *selected_period(request)), safe=False)
     
     
 @login_required
 def incomevsspent(request):
-    return JsonResponse(incomeVsspentCalc(get_scope(request), *selected_period(request)), safe=False)
+    return JsonResponse(incomeVsspentCalc(report_scope(request), *selected_period(request)), safe=False)
     
     
 @login_required
 def savingvstarget(request):
-    return JsonResponse(savingVstargetCalc(get_scope(request), *selected_period(request)), safe=False)
+    return JsonResponse(savingVstargetCalc(report_scope(request), *selected_period(request)), safe=False)
 
 @login_required
 def annual_actual_view(request):
@@ -763,7 +763,7 @@ def annual_actual_view(request):
 
 @login_required
 def annual_get_actual(request):
-    return JsonResponse(get_actual_calc(get_scope(request), *selected_period(request)), safe=False)
+    return JsonResponse(get_actual_calc(report_scope(request), *selected_period(request)), safe=False)
 
 def _kind_id(request):
     kind = request.GET.get('kind') if request.GET.get('kind') in ('category', 'group') else None
@@ -776,7 +776,7 @@ def _kind_id(request):
 
 @login_required
 def annual_spent(request):
-    scope = get_scope(request)
+    scope = report_scope(request)
     if request.GET.get('choices'):
         year, _ = selected_period(request)
         return JsonResponse(annual_choices(scope, year))
@@ -785,27 +785,27 @@ def annual_spent(request):
     
 @login_required
 def annual_target(request):
-    return JsonResponse(annual_targetCalc(get_scope(request), *selected_period(request), *_kind_id(request)), safe=False)
+    return JsonResponse(annual_targetCalc(report_scope(request), *selected_period(request), *_kind_id(request)), safe=False)
     
     
 @login_required
 def annual_income(request):
-    return JsonResponse(annual_incomeCalc(get_scope(request), *selected_period(request)), safe=False)
+    return JsonResponse(annual_incomeCalc(report_scope(request), *selected_period(request)), safe=False)
 
 @login_required
 def annual_saving_target(request):
-    return JsonResponse(annual_saving_targetCalc(get_scope(request), *selected_period(request)), safe=False)
+    return JsonResponse(annual_saving_targetCalc(report_scope(request), *selected_period(request)), safe=False)
 
 @login_required
 def annual_saving(request):
-    return JsonResponse(annual_savingCalc(get_scope(request), *selected_period(request)), safe=False)
+    return JsonResponse(annual_savingCalc(report_scope(request), *selected_period(request)), safe=False)
 
 @login_required
 def balance_track_annual(request):
-    return JsonResponse(annual_balance_trackCalc(get_scope(request), *selected_period(request)), safe=False)
+    return JsonResponse(annual_balance_trackCalc(report_scope(request), *selected_period(request)), safe=False)
 @login_required
 def balance_track_monthly(request):
-    return JsonResponse(monthly_balance_trackCalc(get_scope(request), *selected_period(request)), safe=False)
+    return JsonResponse(monthly_balance_trackCalc(report_scope(request), *selected_period(request)), safe=False)
 
 def setup_steps(user):
     """Getting-started checklist; empty once everything is done or the user closed it."""
@@ -827,7 +827,7 @@ def setup_steps(user):
 @login_required
 def dashboard_view(request):
     user=request.user
-    scope = get_scope(request)
+    scope = report_scope(request)
     month_no = date.today().month
     month= month_dict[month_no]
     user_name = request.user.first_name
@@ -855,60 +855,60 @@ def dashboard_view(request):
 def total_spent(request):
     year = date.today().year
     month_no = date.today().month
-    return JsonResponse(total_spent_calc(get_scope(request),year,month_no), safe=False)
+    return JsonResponse(total_spent_calc(report_scope(request),year,month_no), safe=False)
 
 
 
 @login_required
 def current_balance(request):
-    return JsonResponse(current_balance_calc_dashboard(get_scope(request)), safe=False)
+    return JsonResponse(current_balance_calc_dashboard(report_scope(request)), safe=False)
 
 @login_required
 def fixed_fees_remaining(request):
     year = date.today().year
     month_no = date.today().month
-    return JsonResponse(fixed_fees_remaining_calc(get_scope(request),year,month_no), safe=False)
+    return JsonResponse(fixed_fees_remaining_calc(report_scope(request),year,month_no), safe=False)
 
 
 @login_required
 def this_month_status(request):
     year = date.today().year
     month_no = date.today().month
-    return JsonResponse(this_month_status_calc(get_scope(request),year,month_no), safe=False)
+    return JsonResponse(this_month_status_calc(report_scope(request),year,month_no), safe=False)
 
 @login_required
 def this_month_spent_trend(request):
-    return JsonResponse(spent_trend(get_scope(request), date.today()), safe=False)
+    return JsonResponse(spent_trend(report_scope(request), date.today()), safe=False)
 
 @login_required
 def this_month_spent_percentage(request):
-    return JsonResponse(this_month_spent_percentage_calc(get_scope(request),date.today()), safe=False)
+    return JsonResponse(this_month_spent_percentage_calc(report_scope(request),date.today()), safe=False)
 
 
 @login_required
 def this_month_trans(request):
-    return JsonResponse(this_month_trans_calc(get_scope(request),date.today()), safe=False)
+    return JsonResponse(this_month_trans_calc(report_scope(request),date.today()), safe=False)
 
 @login_required
 def this_month_spent_percentage_inverse(request):
-    return JsonResponse(this_month_target_calc(get_scope(request),date.today()), safe=False)
+    return JsonResponse(this_month_target_calc(report_scope(request),date.today()), safe=False)
 
 @login_required
 def this_month_spent_sub_categ_percentage(request):
-    return JsonResponse(this_month_spent_sub_category_calc(get_scope(request),date.today()), safe=False)
+    return JsonResponse(this_month_spent_sub_category_calc(report_scope(request),date.today()), safe=False)
 
 @login_required
 def Expected_income_get(request):
-    return JsonResponse(Expected_income_calc(get_scope(request), *selected_period(request)), safe=False)
+    return JsonResponse(Expected_income_calc(report_scope(request), *selected_period(request)), safe=False)
 
 @login_required
 def Expected_Saving_get(request):
-    return JsonResponse(Expected_Saving_calc(get_scope(request), *selected_period(request)), safe=False)
+    return JsonResponse(Expected_Saving_calc(report_scope(request), *selected_period(request)), safe=False)
 
 @login_required
 def Saving_goal(request):
     user =request.user
-    scope = get_scope(request)
+    scope = report_scope(request)
     savings = SavingGoal.objects.filter(scope.sq)
     today_date= date.today()
     displayDate = today_date.strftime("%d %b, %Y")
@@ -961,7 +961,7 @@ def Saving_goal(request):
 
 @login_required
 def saving_goal_progress(request):
-    return JsonResponse(saving_goal_progresscalc(get_scope(request), request.session.get('selected_goal_id')),safe=False)
+    return JsonResponse(saving_goal_progresscalc(report_scope(request), request.session.get('selected_goal_id')),safe=False)
 
 
 def saving_goal_progresscalc(scope, goal_id):
@@ -992,7 +992,7 @@ def accounts_view(request):
 @login_required
 def insights_view(request):
     user = request.user
-    scope = get_scope(request)
+    scope = report_scope(request)
     bills = insights.upcoming_bills(scope, days=30)
     context = {
         "bills": bills,
@@ -1020,7 +1020,7 @@ def _month_range(request):
 
 def _month_spending(request):
     first, last = _month_range(request)
-    return (get_scope(request).transactions().filter(IO='expense', date__range=(first, last))
+    return (report_scope(request).transactions().filter(IO='expense', date__range=(first, last))
             .exclude(category_id__categories_name__in=NOT_SPENDING))
 
 
@@ -1032,7 +1032,7 @@ def spent_breakdown(request):
     name = 'category_id__categories_name' if by == 'category' else 'main_category_id__category_name'
     # Grouped by name: joint-account transactions carry the other person's category rows.
     rows = (_month_spending(request).values(name).annotate(total=Sum('amount')).order_by('-total'))
-    scope = get_scope(request)
+    scope = report_scope(request)
     mine = ({c.categories_name: c.id for c in scope.categories()} if by == 'category'
             else {c.category_name: c.id for c in scope.main_categories()})
     data = [{"label": r[name] or "unassigned", "y": round(float(r['total']), 2),
@@ -1051,7 +1051,7 @@ def slice_transactions(request):
     except ValueError:
         return JsonResponse({'error': 'Bad id'}, status=400)
     qs = _month_spending(request)
-    scope = get_scope(request)
+    scope = report_scope(request)
     if ident == 0:
         qs = qs.filter(**{f"{field}__isnull": True})
     elif kind == 'category':
