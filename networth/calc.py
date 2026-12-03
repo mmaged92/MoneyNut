@@ -215,6 +215,11 @@ def summary(scope, day=None):
     retirement = round(sum(a["value"] for a in assets if a["kind"] == "retirement"), 2)
     assets.sort(key=lambda a: -a["value"])
     debts.sort(key=lambda d: -d["value"])
+    for t in tiers:  # what makes up each slice of the liquidity chart
+        t["items"] = [{"name": a["name"], "kind_label": a["kind_label"], "native": a.get("native") or "",
+                       "auto": a["auto"], "value": a["value"],
+                       "pct": round(a["value"] * 100 / t["value"], 1) if t["value"] else 0}
+                      for a in assets if a["tier"] == t["key"] and a["value"]]
     biggest = max(assets, key=lambda a: a["value"], default=None)
     return {
         "day": day, "assets": assets, "debts": debts, "tiers": tiers,
