@@ -1,4 +1,4 @@
-from django.shortcuts import render, redirect
+from django.shortcuts import get_object_or_404, render, redirect
 from django.http import HttpResponse
 import csv
 from .models import categories_table, budget_target, main_category
@@ -8,7 +8,7 @@ from django.contrib.auth.decorators import login_required
 from datetime import datetime, timedelta
 from dateutil.relativedelta import relativedelta
 from family.models import familyMemebers
-from budgetapp.scope import get_scope, visible_accounts
+from budgetapp.scope import get_scope, visible_accounts, family_for_request
 
 month_dict = {
     1: "January", 2: "February", 3: "March", 4: "April", 5: "May", 6: "June",
@@ -231,7 +231,7 @@ def category_delete(request):
 @login_required
 def target_insert(request):
     user= request.user
-    family_id = get_scope(request).family_for_new_rows()
+    family_id = family_for_request(request)
     if request.method == "POST":
         freq = request.POST.get('frequency')
 
@@ -337,7 +337,7 @@ def category_update_target(request):
         newValue = data.get('newValue')
         target_id = data.get('target_id')
         newcategory = categories_table.objects.get(user_id=user,categories_name = newValue)
-        update = budget_target.objects.filter(get_scope(request).bq).get(id=target_id)
+        update = get_object_or_404(budget_target.objects.filter(get_scope(request).bq), id=target_id)
         update.category_id = newcategory
         update.save()
         return JsonResponse({'status': 'modified','newValue':newValue})
@@ -350,7 +350,7 @@ def target_update(request):
         data = json.loads(request.body)
         newValue = data.get('newValue')
         target_id = data.get('target_id')
-        update = budget_target.objects.filter(get_scope(request).bq).get(id=target_id)
+        update = get_object_or_404(budget_target.objects.filter(get_scope(request).bq), id=target_id)
         update.target = newValue
         update.save()
         return JsonResponse({'status':'updated','newValue':newValue})
@@ -367,7 +367,7 @@ def date_update(request):
         month= date.month
         month = month_dict[month]        
         target_id = data.get('target_id')
-        update = budget_target.objects.filter(get_scope(request).bq).get(id=target_id)
+        update = get_object_or_404(budget_target.objects.filter(get_scope(request).bq), id=target_id)
         update.date = newValue
         update.year = year
         update.month = month
@@ -385,11 +385,11 @@ def freq_update(request):
         target_id = data.get('target_id')
 
         if newValue == 'annually':
-            update = budget_target.objects.filter(get_scope(request).bq).get(id=target_id)
+            update = get_object_or_404(budget_target.objects.filter(get_scope(request).bq), id=target_id)
             update.frequency = 'annually'
             update.save()
         else:
-            update = budget_target.objects.filter(get_scope(request).bq).get(id=target_id)
+            update = get_object_or_404(budget_target.objects.filter(get_scope(request).bq), id=target_id)
             update.frequency = 'monthly'
             update.save()
         return JsonResponse({'status':'updated','newValue':newValue})

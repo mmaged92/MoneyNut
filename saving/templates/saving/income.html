@@ -20,7 +20,7 @@
             <h2 class="h5 mb-0">Recurring income found in your statements</h2>
             <p class="small text-muted mb-0">Pay and regular transfers in that repeat on a schedule. Adding them fills in expected income for the next 12 months.</p>
         </div>
-        <form method="post" action="{% url 'add_detected_income' %}">{% csrf_token %}
+        <form method="post" action="{% url 'add_detected_income' %}">{% csrf_token %}{% if mn_family_view %}<input type="hidden" name="family_present" value="1"><input type="hidden" name="family" value="1">{% endif %}
             <button class="btn btn-success btn-sm">Add all</button>
         </form>
     </div>
@@ -35,7 +35,7 @@
                 <td>{{ s.next_dates.0|date:"M j, Y" }}</td>
                 <td class="text-end">
                     {% if s.already_added %}<span class="text-success small">✓ Added</span>{% else %}
-                    <form method="post" action="{% url 'add_detected_income' %}" class="d-inline">{% csrf_token %}
+                    <form method="post" action="{% url 'add_detected_income' %}" class="d-inline">{% csrf_token %}{% if mn_family_view %}<input type="hidden" name="family_present" value="1"><input type="hidden" name="family" value="1">{% endif %}
                         <input type="hidden" name="key" value="{{ s.key }}">
                         <button class="btn btn-outline-success btn-sm">Add</button>
                     </form>{% endif %}
@@ -93,6 +93,7 @@
                     </div>
                     <div class="row justify-content-md-center" style="padding-top: 10px">
                         <div class = "col-2 justify-content-md-center">
+                            {% include "_family_checkbox.html" %}
                             <button type='submit' class = "btn btn-success">Insert Income</button>
                         </div>
                     </div>

@@ -106,3 +106,17 @@ def visible_accounts(user):
 def as_scope(user_or_scope):
     """Accept a Scope or a User (background jobs pass a user: Personal view)."""
     return user_or_scope if isinstance(user_or_scope, Scope) else personal(user_or_scope)
+
+
+def family_for_request(request):
+    """Household to stamp on a new budget / income / saving row, or None (personal).
+
+    Forms show a "Family" checkbox once the user has a joint account; it is
+    ticked by default in the Family view. Without the checkbox, the view decides.
+    """
+    scope = get_scope(request)
+    if not scope.family:
+        return None
+    if request.POST.get("family_present"):
+        return scope.family if request.POST.get("family") else None
+    return scope.family_for_new_rows()

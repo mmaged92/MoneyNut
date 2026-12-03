@@ -1,6 +1,6 @@
 """Joint accounts: sharing one account, Personal vs Family views, the Family budget."""
 import json
-from datetime import date
+from datetime import date, timedelta
 
 from django.core import mail
 from django.test import TestCase, override_settings
@@ -242,3 +242,85 @@ class JointAccountTests(TestCase):
         grp = choices["groups"][0]
         r = self.a.get(f"/expense/annual_view/annual_target/?kind=group&id={grp['id']}")
         self.assertEqual(len(r.json()), 12)
+
+
+@override_settings(STORAGES=TEST_STORAGES, ALLOW_PUBLIC_REGISTRATION=True, SITE_URL="https://example.test")
+class FamilyBudgetTests(TestCase):
+    """Family income and targets: the Family tick box, and both people can edit them."""
+    share = JointAccountTests.share
+    share_and_accept = JointAccountTests.share_and_accept
+
+    def setUp(self):
+        JointAccountTests.setUp(self)
+        self.share_and_accept()
+        self.fam = familyMemebers.objects.get(user_id=self.alice).family_id
+        self.first = date.today().replace(day=1).isoformat()
+
+    def add_target(self, client, family):
+        data = {"frequency": "monthly", "categories": "groceries", "amount": "600",
+                "date": self.first, "date_end": self.first, "family_present": "1"}
+        if family:
+            data["family"] = "1"
+        client.post("/target/targetinsert/", data)
+
+    def add_income(self, client, family):
+        nxt = (date.today().replace(day=28) + timedelta(days=5)).replace(day=1).isoformat()
+        data = {"frequency": "monthly", "amount": "3000", "date_start": self.first, "date_end": nxt,
+                "family_present": "1"}
+        if family:
+            data["family"] = "1"
+        client.post("/saving/income", data)
+
+    def test_family_box_ticked_in_personal_view_makes_family_rows(self):
+        self.add_target(self.a, family=True)
+        self.add_income(self.a, family=True)
+        self.assertTrue(budget_target.objects.filter(family_id=self.fam).exists())
+        from saving.models import expectedIncome
+        self.assertTrue(expectedIncome.objects.filter(family_id=self.fam).exists())
+
+    def test_family_box_unticked_in_family_view_makes_personal_rows(self):
+        self.a.post("/view/", {"scope": "family", "next": "/"})
+        self.add_target(self.a, family=False)
+        self.assertTrue(budget_target.objects.filter(user_id=self.alice, family_id=None).exists())
+        self.assertFalse(budget_target.objects.filter(family_id=self.fam).exists())
+
+    def test_partner_can_edit_and_delete_family_target_and_income(self):
+        from saving.models import expectedIncome
+        self.add_target(self.a, family=True)
+        self.add_income(self.a, family=True)
+        t = budget_target.objects.get(family_id=self.fam)
+        inc = expectedIncome.objects.get(family_id=self.fam)
+        self.b.post("/view/", {"scope": "family", "next": "/"})
+        self.b.put("/target/targetinsert/target_update", json.dumps({"newValue": "650", "target_id": t.id}),
+                   content_type="application/json")
+        self.b.put("/saving/income/income_update", json.dumps({"newValue": "3100", "income_id": inc.id}),
+                   content_type="application/json")
+        t.refresh_from_db(); inc.refresh_from_db()
+        self.assertEqual(float(t.target), 650)
+        self.assertEqual(float(inc.Expected_income), 3100)
+        self.b.delete("/saving/income/delete_income", json.dumps({"income_id": inc.id}), content_type="application/json")
+        self.assertFalse(expectedIncome.objects.filter(id=inc.id).exists())
+
+    def test_partner_cannot_touch_personal_target(self):
+        self.add_target(self.a, family=False)
+        t = budget_target.objects.get(user_id=self.alice, family_id=None)
+        self.b.post("/view/", {"scope": "family", "next": "/"})
+        self.b.put("/target/targetinsert/target_update", json.dumps({"newValue": "1", "target_id": t.id}),
+                   content_type="application/json")
+        t.refresh_from_db()
+        self.assertEqual(float(t.target), 600)
+
+    def test_family_income_shows_in_family_reports(self):
+        self.add_income(self.a, family=True)
+        self.b.post("/view/", {"scope": "family", "next": "/"})
+        rows = self.b.get("/expense/annual_view/annual_Expected_income/").json()
+        self.assertEqual(rows[date.today().month - 1]["y"], 3000)
+        self.b.post("/view/", {"scope": "personal", "next": "/"})
+        rows = self.b.get("/expense/annual_view/annual_Expected_income/").json()
+        self.assertEqual(rows[date.today().month - 1]["y"], 0)
+
+    def test_checkbox_shows_once_there_is_a_joint_account(self):
+        self.assertContains(self.a.get("/saving/income"), 'name="family"')
+        loner = self.client_class()
+        register(loner, "solo")
+        self.assertNotContains(loner.get("/saving/income"), 'name="family"')
