@@ -8,7 +8,33 @@ from django.db.models import Q, Sum
 
 from trans.models import trans
 
+import re
+
 from .models import TIERS, TIER_NOTES, KINDS, Asset, Debt
+
+# Until stock tracking exists, accounts are grouped by their name.
+LOCKED_WORDS = re.compile(r"\b(rrsp|dpsp|rpp|lira|lif|pension|locked)\b", re.I)
+INVEST_WORDS = re.compile(r"\b(tfsa|fhsa|resp|invest\w*|wealth\w*|stocks?|etfs?|brokerage|trading|questrade|wealthsimple)\b", re.I)
+GROUP_CHOICES = [("auto", "Automatic (by name)"), ("cash", "Cash / bank account"),
+                 ("invest", "Investment (easy to liquidate)"), ("locked", "Locked retirement")]
+GROUP_TO_KIND = {"cash": ("cash", "liquid"), "invest": ("tfsa", "easy"), "locked": ("retirement", "locked")}
+
+
+def account_group(account):
+    """(kind, tier, chosen) for a bank-type account: chosen is the override key or 'auto'."""
+    try:
+        override = account.nw_group
+    except Exception:
+        override = None
+    if override is not None:
+        key = {"liquid": "cash", "easy": "invest", "locked": "locked"}.get(override.tier, "cash")
+        return override.kind, override.tier, key
+    name = account.account_name or ""
+    if LOCKED_WORDS.search(name):
+        return "retirement", "locked", "auto"
+    if INVEST_WORDS.search(name):
+        return "tfsa", "easy", "auto"
+    return "cash", "liquid", "auto"
 
 SIGN = {"income": 1, "transfer-in": 1, "transfer-out": -1, "expense": -1}
 BANK_TYPES = ("Chequing", "Saving", "cash")
@@ -110,9 +136,11 @@ def debt_payments(debt):
 
 def summary(scope, day=None):
     day = day or date.today()
-    accounts = list(scope.accounts().select_related("user_id"))
-    banks = [a for a in accounts if a.account_type in BANK_TYPES]
+    accounts = list(scope.accounts().select_related("user_id", "nw_group"))
     cards = [a for a in accounts if a.account_type in CARD_TYPES]
+    others = [a for a in accounts if a.account_type not in CARD_TYPES]
+    banks = [a for a in others if account_group(a)[1] == "liquid"]
+    invested = [a for a in others if account_group(a)[1] != "liquid"]
 
     assets = []
     bank_total = sum(bank_balance(a, day) for a in banks)
@@ -120,6 +148,10 @@ def summary(scope, day=None):
         assets.append({"id": None, "name": "Bank accounts", "kind": "cash", "kind_label": "Chequing & savings",
                        "tier": "liquid", "value": round(bank_total, 2), "auto": True,
                        "detail": [{"name": a.account_name, "value": round(bank_balance(a, day), 2)} for a in banks]})
+    for a in invested:
+        kind, tier, _ = account_group(a)
+        assets.append({"id": None, "name": a.account_name, "kind": kind, "kind_label": KIND_LABEL.get(kind, kind),
+                       "tier": tier, "value": round(bank_balance(a, day), 2), "auto": True})
     for a in assets_for(scope):
         latest = a.values.all()[0] if a.values.all() else None
         assets.append({"id": a.id, "name": a.name, "kind": a.kind, "kind_label": KIND_LABEL.get(a.kind, a.kind),
@@ -164,7 +196,7 @@ def history(scope, months=12, today=None):
     """Assets, debts and net worth at the end of each of the last ``months`` months (plus today)."""
     today = today or date.today()
     accounts = list(scope.accounts())
-    banks = [a for a in accounts if a.account_type in BANK_TYPES]
+    banks = [a for a in accounts if a.account_type not in CARD_TYPES]
     cards = [a for a in accounts if a.account_type in CARD_TYPES]
     assets = list(assets_for(scope))
     debts = [(d, debt_payments(d)) for d in debts_for(scope)]

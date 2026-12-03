@@ -223,6 +223,19 @@
   </details>
   {% endfor %}
   {% if not my_assets and not my_debts %}<p class="text-muted mb-0">Items you add appear here so you can update them.</p>{% endif %}
+  {% if my_accounts %}
+  <h3 class="h6 mt-4">Your accounts</h3>
+  <p class="small text-muted">Balances come from your statements. Accounts named TFSA, FHSA, RESP or investment count as investments; RRSP, DPSP or pension as locked. Change it here if a name misleads.</p>
+  {% for row in my_accounts %}
+  <form method="post" action="{% url 'nw_account_group' row.a.pk %}" class="d-flex flex-wrap align-items-center gap-2 py-2 border-bottom">{% csrf_token %}
+    <strong class="flex-grow-1">{{ row.a.account_name }} <small class="text-muted fw-normal">{{ row.a.account_type }}</small></strong>
+    <label class="mn-sr" for="ag{{ row.a.pk }}">How {{ row.a.account_name }} counts</label>
+    <select class="form-select form-select-sm w-auto" id="ag{{ row.a.pk }}" name="group" onchange="this.form.submit()">
+      {% for k, label in group_choices %}<option value="{% if k == 'auto' %}{% else %}{{ k }}{% endif %}" {% if row.group == k %}selected{% endif %}>{{ label }}</option>{% endfor %}
+    </select>
+  </form>
+  {% endfor %}
+  {% endif %}
 </section>
 
 {{ tiers|json_script:"nwTiers" }}

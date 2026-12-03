@@ -530,3 +530,24 @@ def goal_due_date_update(request):
         return JsonResponse({'status': 'updated','newValue':newValue})
     return JsonResponse({'error': 'Invalid method'}, status=405)    
 
+
+
+@login_required
+def move_family(request):
+    """Move selected rows between the personal and the Family budget (POST JSON {ids, family})."""
+    import json as _json
+    from budgetapp.scope import get_scope as _gs
+    if request.method != 'POST':
+        return JsonResponse({'error': 'Invalid method'}, status=405)
+    data = _json.loads(request.body or "{}")
+    ids = [int(i) for i in data.get('ids', []) if str(i).isdigit()]
+    scope = _gs(request)
+    if not scope.family:
+        return JsonResponse({'error': 'Share an account first to have a Family budget.'}, status=400)
+    rows = expectedIncome.objects.filter(scope.sq, id__in=ids)
+    if data.get('family'):
+        moved = rows.update(family_id=scope.family)
+    else:
+        # Back to personal: the person moving it becomes its owner.
+        moved = rows.update(family_id=None, user_id=request.user)
+    return JsonResponse({'moved': moved})
