@@ -325,6 +325,15 @@ document.getElementById('mnClear').addEventListener('click', () => {
   gridApi.onFilterChanged();
 });
 document.getElementById('mnApprove').addEventListener('click', () => approve(selectedIds()));
+// Every transaction waiting for review, confirmed at once (with a few seconds to undo).
+document.getElementById('mnApproveAll').addEventListener('click', async () => {
+  const ids = rows.filter((r) => r.needs_review).map((r) => r.transaction_id);
+  if (!ids.length) return;
+  const go = await window.mnUndo(`Marking ${ids.length} transaction${ids.length === 1 ? '' : 's'} as correct`);
+  if (!go) return;
+  await approve(ids);
+  if (window.mnToast) window.mnToast(`${ids.length} confirmed`);
+});
 document.getElementById('mnClearAlert').addEventListener('click', () => clearAlerts(selectedIds()));
 document.getElementById('mnAlertOnly').addEventListener('change', (e) => { filters.alertOnly = e.target.checked; gridApi.onFilterChanged(); });
 document.getElementById('mnShowAlerts').addEventListener('click', () => {

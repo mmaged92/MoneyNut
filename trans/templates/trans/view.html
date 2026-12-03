@@ -39,7 +39,10 @@
   <section class="card card-trans">
     <div class="alert alert-info d-none align-items-center justify-content-between py-2" id="mnReviewBanner" role="status">
       <span><span aria-hidden="true">⚑</span> <strong id="mnReviewCount">0 transactions were</strong> categorised automatically. Please check they're right.</span>
-      <button class="btn btn-sm btn-outline-primary" id="mnShowReview">Review them</button>
+      <span class="d-flex flex-wrap gap-2">
+        <button class="btn btn-sm btn-outline-primary" id="mnShowReview">Review them</button>
+        <button class="btn btn-sm btn-success" id="mnApproveAll"><i class="fa-solid fa-check-double" aria-hidden="true"></i> Mark all correct</button>
+      </span>
     </div>
 
     <div class="alert alert-warning d-none align-items-center justify-content-between py-2" id="mnAlertBanner" role="status">
