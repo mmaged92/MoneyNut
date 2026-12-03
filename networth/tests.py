@@ -136,3 +136,12 @@ class NetWorthTests(TestCase):
         tiers = {t["key"]: t["value"] for t in calc.summary(Scope(self.user, PERSONAL))["tiers"]}
         self.assertEqual(tiers["easy"], 5000)
         self.assertContains(self.client.get("/networth/"), "Your accounts")
+
+    def test_mark_all_correct_confirms_every_review_in_one_call(self):
+        import json
+        txs = [tx(self.user, self.cheq, 10 + i) for i in range(5)]
+        trans.objects.filter(id__in=[t.id for t in txs]).update(needs_review=True)
+        r = self.client.post("/trans/review/approve/", json.dumps({"ids": [t.id for t in txs]}), content_type="application/json")
+        self.assertEqual(r.json()["count"], 5)
+        self.assertFalse(trans.objects.filter(user_id=self.user, needs_review=True).exists())
+        self.assertContains(self.client.get("/trans/view/"), "Mark all correct")
