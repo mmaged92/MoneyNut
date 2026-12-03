@@ -8,4 +8,5 @@ urlpatterns = [
     path("asset/<int:pk>/", views.asset_update, name="nw_asset_update"),
     path("debt/add/", views.debt_add, name="nw_debt_add"),
     path("debt/<int:pk>/", views.debt_update, name="nw_debt_update"),
+    path("account/<int:pk>/", views.account_group, name="nw_account_group"),
 ]

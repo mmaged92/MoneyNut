@@ -324,3 +324,29 @@ class FamilyBudgetTests(TestCase):
         loner = self.client_class()
         register(loner, "solo")
         self.assertNotContains(loner.get("/saving/income"), 'name="family"')
+
+    def test_move_existing_income_and_targets_to_family_and_back(self):
+        from saving.models import expectedIncome
+        self.add_target(self.a, family=False)
+        self.add_income(self.a, family=False)
+        t = budget_target.objects.get(user_id=self.alice, family_id=None)
+        incomes = list(expectedIncome.objects.filter(user_id=self.alice, family_id=None).values_list("id", flat=True))
+        self.a.post("/target/targetinsert/move_family", json.dumps({"ids": [t.id], "family": True}), content_type="application/json")
+        self.a.post("/saving/income/move_family", json.dumps({"ids": incomes, "family": True}), content_type="application/json")
+        t.refresh_from_db()
+        self.assertEqual(t.family_id_id, self.fam.id)
+        self.assertEqual(expectedIncome.objects.filter(family_id=self.fam).count(), len(incomes))
+        # Bob sees them in Family and can move one back to his own personal budget
+        self.b.post("/view/", {"scope": "family", "next": "/"})
+        self.assertEqual(len(self.b.get("/target/targetinsert/all").json()), 1)
+        self.b.post("/target/targetinsert/move_family", json.dumps({"ids": [t.id], "family": False}), content_type="application/json")
+        t.refresh_from_db()
+        self.assertIsNone(t.family_id)
+        self.assertEqual(t.user_id, self.bob)
+
+    def test_cannot_move_someone_elses_personal_rows(self):
+        self.add_target(self.a, family=False)
+        t = budget_target.objects.get(user_id=self.alice, family_id=None)
+        self.b.post("/target/targetinsert/move_family", json.dumps({"ids": [t.id], "family": True}), content_type="application/json")
+        t.refresh_from_db()
+        self.assertIsNone(t.family_id)

@@ -17,6 +17,7 @@ urlpatterns = [
     
     path('targetinsert/',views.target_insert, name="target_insert"),
     path('targetinsert/delete',views.target_delete, name="target_delete"),
+    path('targetinsert/move_family',views.move_family, name="target_move_family"),
     path('targetinsert/all',views.target_get, name="target_get"),
     path('targetinsert/category_update_target',views.category_update_target, name="category_update_target"),
     path('targetinsert/target_update',views.target_update, name="target_update"),

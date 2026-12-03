@@ -184,3 +184,19 @@ document.getElementById('deleteallincomes').addEventListener('click', () => {
   const selectedData = gridApi.getSelectedRows().map((row) => row.income_id);
   confirm_delete_income(selectedData);
 });
+
+
+// Move selected rows to the Family budget (or back to Personal).
+document.getElementById('mnMoveIncome')?.addEventListener('click', async (e) => {
+  const ids = gridApi.getSelectedRows().map((row) => row.income_id);
+  if (!ids.length) { if (window.mnToast) window.mnToast('Tick the rows to move first'); return; }
+  const toFamily = e.currentTarget.dataset.family === '1';
+  const res = await fetch(window.moneyNutUrl('/saving/income/move_family'), {
+    method: 'POST',
+    headers: { 'X-CSRFToken': getCookie('moneynut_csrftoken'), 'Content-Type': 'application/json' },
+    body: JSON.stringify({ ids, family: toFamily }),
+  });
+  const data = await res.json();
+  if (window.mnToast) window.mnToast(res.ok ? `Moved ${data.moved} to ${toFamily ? 'Family' : 'Personal'}` : (data.error || 'Could not move'));
+  if (res.ok) setTimeout(() => window.location.reload(), 900);
+});

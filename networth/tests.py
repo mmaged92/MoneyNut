@@ -114,3 +114,25 @@ class NetWorthTests(TestCase):
         self.assertIn("Bank accounts", names)  # the joint chequing account
         partner_client.post(f"/networth/asset/{house.id}/", {"value": "710000", "date": date.today().isoformat()})
         self.assertEqual(house.values.count(), 2)
+
+    def test_accounts_named_tfsa_or_rrsp_count_as_investments(self):
+        bank = Bank.objects.get(user_id=self.user, Bank="TD")
+        tfsa = Accounts.objects.create(user_id=self.user, Bank=bank, account_type="Saving", account_name="My TFSA",
+                                       Starting_balance=5000, Starting_balance_date=date.today() - timedelta(days=5))
+        Accounts.objects.create(user_id=self.user, Bank=bank, account_type="Saving", account_name="Work RRSP",
+                                Starting_balance=8000, Starting_balance_date=date.today() - timedelta(days=5))
+        s = calc.summary(Scope(self.user, PERSONAL))
+        tiers = {t["key"]: t["value"] for t in s["tiers"]}
+        self.assertEqual(tiers["liquid"], 1000)
+        self.assertEqual(tiers["easy"], 5000)
+        self.assertEqual(tiers["locked"], 8000)
+        names = [a["name"] for a in s["assets"]]
+        self.assertIn("My TFSA", names)
+        # Override: count the TFSA as plain cash
+        self.client.post(f"/networth/account/{tfsa.id}/", {"group": "cash"})
+        tiers = {t["key"]: t["value"] for t in calc.summary(Scope(self.user, PERSONAL))["tiers"]}
+        self.assertEqual(tiers["liquid"], 6000)
+        self.client.post(f"/networth/account/{tfsa.id}/", {"group": ""})  # back to automatic
+        tiers = {t["key"]: t["value"] for t in calc.summary(Scope(self.user, PERSONAL))["tiers"]}
+        self.assertEqual(tiers["easy"], 5000)
+        self.assertContains(self.client.get("/networth/"), "Your accounts")

@@ -81,3 +81,11 @@ class Debt(models.Model):
 
     def __str__(self):
         return self.name
+
+
+class AccountGroup(models.Model):
+    """Override for how a MoneyNut account counts on the Net worth page
+    (by default its name decides: TFSA → investment, RRSP/DPSP → locked…)."""
+    account = models.OneToOneField("accounts.Accounts", on_delete=models.CASCADE, related_name="nw_group")
+    kind = models.CharField(max_length=20, choices=KINDS, default="cash")
+    tier = models.CharField(max_length=10, choices=TIERS, default="liquid")

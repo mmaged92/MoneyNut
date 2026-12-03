@@ -7,7 +7,7 @@ from django.shortcuts import get_object_or_404, redirect, render
 from budgetapp.scope import family_for_request, get_scope
 
 from . import calc
-from .models import DEBT_KINDS, DEFAULT_TIER, KINDS, TIERS, TIER_NOTES, Asset, AssetValue, Debt
+from .models import DEBT_KINDS, DEFAULT_TIER, KINDS, TIERS, TIER_NOTES, AccountGroup, Asset, AssetValue, Debt
 
 KIND_ICON = {"cash": "fa-money-bill-wave", "stocks": "fa-arrow-trend-up", "etf": "fa-chart-simple",
              "tfsa": "fa-piggy-bank", "gold": "fa-gem", "house": "fa-house", "property": "fa-building",
@@ -55,6 +55,9 @@ def net_worth(request):
         "categories": sorted(scope.categories().values_list("categories_name", flat=True)),
         "my_assets": calc.assets_for(scope).order_by("name"),
         "my_debts": calc.debts_for(scope).order_by("name"),
+        "my_accounts": [{"a": a, "group": calc.account_group(a)[2], "auto": calc.account_group(a)[:2]}
+                        for a in _own_accounts(request.user)],
+        "group_choices": calc.GROUP_CHOICES,
         "msg": request.session.pop("nw_msg", None),
         "today": date.today(),
     })
@@ -144,3 +147,25 @@ def debt_update(request, pk):
         debt.family = family_for_request(request)
     debt.save()
     return _done(request, f"Saved {debt.name}.")
+
+
+def _own_accounts(user):
+    from accounts.models import Accounts
+    from .calc import CARD_TYPES
+    return (Accounts.objects.filter(user_id=user).exclude(account_type__in=CARD_TYPES)
+            .select_related("nw_group").order_by("account_name"))
+
+
+@login_required
+def account_group(request, pk):
+    """How one of your accounts counts on this page: cash, investment or locked."""
+    account = get_object_or_404(_own_accounts(request.user), pk=pk)
+    if request.method == "POST":
+        choice = request.POST.get("group")
+        if choice in calc.GROUP_TO_KIND:
+            kind, tier = calc.GROUP_TO_KIND[choice]
+            AccountGroup.objects.update_or_create(account=account, defaults={"kind": kind, "tier": tier})
+        else:
+            AccountGroup.objects.filter(account=account).delete()
+        return _done(request, f"{account.account_name} updated.")
+    return redirect("net_worth")
