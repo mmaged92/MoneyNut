@@ -25,7 +25,8 @@ def pick_user(username=""):
     if username:
         return User.objects.filter(username=username).first()
     # Default: the account with the most transactions (the household's main user).
-    return User.objects.annotate(n=Count('trans')).order_by('-n').first()
+    return (User.objects.exclude(email="demo@moneynut.invalid")
+            .annotate(n=Count('trans')).order_by('-n').first())
 
 
 def summary(user, today=None):

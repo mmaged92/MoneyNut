@@ -107,6 +107,15 @@ basic_main_category ={
                     'income':'income'
 }
 
+def create_default_categories(user):
+    """The starting groups and categories every new user gets."""
+    for category in main_category_list:
+        main_category.objects.create(user_id=user, category_name=category, family_id=None)
+    for category in category_list:
+        group = main_category.objects.get(user_id=user, category_name=basic_main_category[category])
+        categories_table.objects.create(user_id=user, categories_name=category, family_id=None, main_category_id=group)
+
+
 def registration_allowed(email):
     """Open sign-up only if enabled, otherwise only for emails with a pending family invitation."""
     if settings.ALLOW_PUBLIC_REGISTRATION:
@@ -148,13 +157,8 @@ def register(request):
             login(request, form.save())
             user = request.user
             UserProfile.objects.create(user_id=user)
-            family_id=None
-            for category in main_category_list:
-                main_category.objects.create(user_id=user,category_name=category,family_id=family_id)
-            for category in category_list:
-                main_category_name = main_category.objects.get(user_id=user,category_name=basic_main_category[category])
-                categories_table.objects.create(user_id=user,categories_name=category,family_id=family_id,main_category_id=main_category_name)
-             
+            create_default_categories(user)
+
             return redirect("dashboard_view")
 
         else:

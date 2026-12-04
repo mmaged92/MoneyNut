@@ -48,6 +48,7 @@ os.environ.update(
         ),
         "DJANGO_SECURE_COOKIES": str(options.get("secure_cookies", True)).lower(),
         "ALLOW_PUBLIC_REGISTRATION": str(options.get("allow_public_registration", False)).lower(),
+        "DEMO_USERNAME": (options.get("demo_username") or "demo") if options.get("demo_account") else "",
         "EMAIL_HOST_USER": options.get("email_host_user", ""),
         "EMAIL_HOST_PASSWORD": options.get("email_host_password", ""),
     }
@@ -57,6 +58,11 @@ os.environ["HA_SENSORS_USERNAME"] = options.get("ha_sensors_username", "")
 
 run("python", "manage.py", "migrate", "--noinput")
 run("python", "manage.py", "collectstatic", "--noinput")
+
+# Optional demo login with sample data, rebuilt on every start.
+if options.get("demo_account") and options.get("demo_password"):
+    os.environ["DEMO_PASSWORD"] = options["demo_password"]
+    subprocess.run(["python", "manage.py", "create_demo"], cwd=ROOT)  # a failure here never stops the app
 
 # Every 15 minutes: email notifications, and sensor.moneynut_* for Home Assistant when enabled.
 os.environ["HA_SENSORS_ENABLED"] = str(options.get("ha_sensors", True)).lower()

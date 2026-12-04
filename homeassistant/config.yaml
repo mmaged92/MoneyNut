@@ -1,5 +1,5 @@
 name: "MoneyNut"
-version: "1.0.37"
+version: "1.0.38"
 slug: "moneynut"
 description: "Private Django finance tracker"
 url: "https://github.com/mmaged92/MoneyNut"
@@ -29,6 +29,9 @@ options:
   csrf_trusted_origins: "https://moneynut.online,https://www.moneynut.online,https://home.moneynut.online"
   secure_cookies: true
   allow_public_registration: false
+  demo_account: false
+  demo_username: demo
+  demo_password: ""
   ha_sensors: true
   ha_sensors_username: ""
   email_host_user: ""
@@ -39,6 +42,9 @@ schema:
   csrf_trusted_origins: str
   secure_cookies: bool
   allow_public_registration: bool?
+  demo_account: bool?
+  demo_username: str?
+  demo_password: password?
   ha_sensors: bool?
   ha_sensors_username: str?
   email_host_user: str
