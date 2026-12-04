@@ -20,6 +20,17 @@
   .inv-choice { display: flex; flex-wrap: wrap; gap: 8px; }
   .inv-choice label { border: 1px solid var(--mn-border); border-radius: 10px; padding: 8px 12px; cursor: pointer; }
   .inv-choice input { margin-right: 6px; }
+  /* full-width rows in the add forms (the site-wide form rule makes every column equal) */
+  #invHoldingForm > .col-12, #invAccountForm > .col-12 { flex: 1 1 100%; }
+  .inv-search { position: relative; }
+  .inv-results { position: absolute; z-index: 20; left: calc(var(--bs-gutter-x) * .5); right: calc(var(--bs-gutter-x) * .5); margin-top: 4px; background: var(--mn-surface); border: 1px solid var(--mn-border); border-radius: 12px; box-shadow: 0 10px 30px rgba(0,0,0,.12); max-height: 340px; overflow-y: auto; }
+  .inv-results button { display: flex; width: 100%; align-items: center; gap: 10px; padding: 9px 12px; border: 0; background: none; text-align: left; color: var(--mn-text); border-bottom: 1px solid var(--mn-border); }
+  .inv-results button:last-child { border-bottom: 0; }
+  .inv-results button:hover, .inv-results button.active { background: var(--mn-accent-soft); }
+  .inv-results .sym { font-weight: 700; min-width: 76px; }
+  .inv-results .nm { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .inv-results .mk { font-size: 12px; color: var(--mn-muted); white-space: nowrap; }
+  .inv-results .none { padding: 10px 12px; color: var(--mn-muted); font-size: 14px; }
   .inv-choice label:has(input:checked) { border-color: var(--mn-accent); background: var(--mn-accent-soft); }
 </style>
 {% endblock %}
@@ -41,7 +52,7 @@
 <div class="collapse{% if not my_accounts %} show{% endif %}" id="invAddAccount">
   <section class="card mb-3">
     <h2 class="h6">Add an investment account</h2>
-    <form method="post" action="{% url 'inv_account_add' %}" class="row g-2 align-items-end">{% csrf_token %}
+    <form method="post" action="{% url 'inv_account_add' %}" class="row g-2 align-items-end" id="invAccountForm">{% csrf_token %}
       <div class="col-sm-6 col-lg-4"><label class="form-label" for="iaName">Name</label><input class="form-control" id="iaName" name="name" placeholder="e.g. TFSA – Wealthsimple" required></div>
       <div class="col-sm-6 col-lg-3"><label class="form-label" for="iaKind">Type</label>
         <select class="form-select" id="iaKind" name="kind">{% for k, label in kinds %}<option value="{{ k }}">{{ label }}</option>{% endfor %}</select></div>
@@ -67,6 +78,13 @@
           <label><input type="radio" name="mode" value="auto" checked>Automatically, every day at {{ update_hour|add:"-12" }} PM</label>
           <label><input type="radio" name="mode" value="manual">I'll update it myself</label>
         </div>
+      </div>
+      <div class="col-12 inv-search">
+        <label class="form-label" for="ihFind">Find it by name or symbol <span class="inv-manual-only text-muted small">(optional)</span></label>
+        <input class="form-control" id="ihFind" type="search" placeholder="e.g. iShares core equity, Vanguard S&amp;P 500, Apple, XEQT" autocomplete="off"
+               role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="ihResults" data-url="{% url 'inv_search' %}">
+        <div class="inv-results" id="ihResults" role="listbox" aria-label="Matching ETFs and stocks" hidden></div>
+        <div class="small mt-1" id="ihPicked" aria-live="polite"></div>
       </div>
       <div class="col-sm-6 col-lg-3"><label class="form-label" for="ihSym">Symbol <span class="inv-manual-only text-muted small">(optional)</span></label><input class="form-control text-uppercase" id="ihSym" name="symbol" placeholder="e.g. XEQT, VFV, AAPL" autocomplete="off"></div>
       <div class="col-sm-6 col-lg-3 inv-auto-only"><label class="form-label" for="ihEx">Market</label>
@@ -298,6 +316,59 @@
   }
   form.addEventListener('change', sync);
   sync();
+
+  // Find by name: type part of a name, pick from the list; symbol, market and name are filled in.
+  var find = document.getElementById('ihFind'), box = document.getElementById('ihResults'),
+      picked = document.getElementById('ihPicked'), timer = null, items = [], active = -1, seq = 0;
+  function close() { box.hidden = true; find.setAttribute('aria-expanded', 'false'); find.removeAttribute('aria-activedescendant'); active = -1; }
+  function esc(t) { var d = document.createElement('div'); d.textContent = t; return d.innerHTML; }
+  function render(results, error) {
+    items = results; active = -1;
+    if (!results.length) {
+      box.innerHTML = '<div class="none">' + (error ? 'Search is not available right now. Type the symbol below instead.' : 'Nothing found. Try another name, or type the symbol below.') + '</div>';
+    } else {
+      box.innerHTML = results.map(function (r, i) {
+        return '<button type="button" role="option" id="ihOpt' + i + '" data-i="' + i + '"><span class="sym">' + esc(r.symbol) + '</span>' +
+          '<span class="nm">' + esc(r.name) + '</span><span class="mk">' + esc(r.kind) + ' · ' + esc(r.exchange) + '</span></button>';
+      }).join('');
+    }
+    box.hidden = false; find.setAttribute('aria-expanded', 'true');
+  }
+  function pick(r) {
+    form.querySelector('#ihSym').value = r.base;
+    form.querySelector('#ihEx').value = r.market;
+    form.querySelector('#ihName').value = r.name;
+    picked.innerHTML = '<i class="fa-solid fa-check inv-up" aria-hidden="true"></i> ' + esc(r.name) + ' <span class="text-muted">(' + esc(r.symbol) + ', ' + esc(r.exchange) + ')</span>';
+    find.value = '';
+    close();
+  }
+  function highlight(i) {
+    var btns = box.querySelectorAll('button');
+    btns.forEach(function (b) { b.classList.remove('active'); b.setAttribute('aria-selected', 'false'); });
+    if (btns[i]) { btns[i].classList.add('active'); btns[i].setAttribute('aria-selected', 'true'); btns[i].scrollIntoView({ block: 'nearest' }); find.setAttribute('aria-activedescendant', btns[i].id); }
+    active = i;
+  }
+  find.addEventListener('input', function () {
+    clearTimeout(timer);
+    var q = find.value.trim();
+    if (q.length < 2) { close(); return; }
+    timer = setTimeout(function () {
+      var mine = ++seq;
+      fetch(find.dataset.url + '?q=' + encodeURIComponent(q), { headers: { 'Accept': 'application/json' } })
+        .then(function (r) { return r.json(); })
+        .then(function (d) { if (mine === seq) render(d.results || [], d.error); })
+        .catch(function () { if (mine === seq) render([], true); });
+    }, 300);
+  });
+  find.addEventListener('keydown', function (e) {
+    if (box.hidden) { if (e.key === 'Enter') e.preventDefault(); return; }
+    if (e.key === 'ArrowDown') { e.preventDefault(); highlight(Math.min(active + 1, items.length - 1)); }
+    else if (e.key === 'ArrowUp') { e.preventDefault(); highlight(Math.max(active - 1, 0)); }
+    else if (e.key === 'Enter') { e.preventDefault(); if (items[active >= 0 ? active : 0]) pick(items[active >= 0 ? active : 0]); }
+    else if (e.key === 'Escape') { close(); }
+  });
+  box.addEventListener('click', function (e) { var b = e.target.closest('button[data-i]'); if (b) pick(items[+b.dataset.i]); });
+  document.addEventListener('click', function (e) { if (!e.target.closest('.inv-search')) close(); });
 })();
 </script>
 {% endblock %}

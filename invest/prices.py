@@ -53,6 +53,54 @@ def _chart(symbol, **params):
     return result[0]
 
 
+SEARCH_URL = "https://query1.finance.yahoo.com/v1/finance/search?{query}"
+SEARCH_TYPES = {"ETF": "ETF", "EQUITY": "Stock", "MUTUALFUND": "Fund"}
+_search_cache = {}
+
+
+def split_symbol(symbol):
+    """XEQT.TO -> (XEQT, TO); VOO -> (VOO, US); 7203.T -> (7203.T, RAW)."""
+    if "." not in symbol:
+        return symbol, "US"
+    base, _, suffix = symbol.rpartition(".")
+    if suffix in ("TO", "NE"):
+        return base, suffix
+    return symbol, "RAW"
+
+
+def search(text):
+    """ETFs, stocks and funds whose name or symbol matches ``text`` (best matches first)."""
+    text = " ".join((text or "").split())[:60]
+    if len(text) < 2:
+        return []
+    key = text.lower()
+    if key in _search_cache:
+        return _search_cache[key]
+    query = urllib.parse.urlencode({"q": text, "quotesCount": 12, "newsCount": 0, "listsCount": 0,
+                                    "region": "CA", "lang": "en-CA"})
+    try:
+        data = _get_json(SEARCH_URL.format(query=query))
+    except Exception as e:
+        raise PriceError(f"search not reachable ({e.__class__.__name__})")
+    out = []
+    for q in (data or {}).get("quotes") or []:
+        kind = SEARCH_TYPES.get(q.get("quoteType"))
+        symbol = q.get("symbol") or ""
+        if not kind or not symbol:
+            continue
+        base, market = split_symbol(symbol)
+        out.append({"symbol": symbol, "base": base, "market": market, "kind": kind,
+                    "name": q.get("longname") or q.get("shortname") or symbol,
+                    "exchange": q.get("exchDisp") or q.get("exchange") or ""})
+    out.sort(key=lambda r: r["market"] == "RAW")  # keep the service's ranking; markets outside Canada/US last
+    out = out[:8]
+    if out:
+        if len(_search_cache) > 500:
+            _search_cache.clear()
+        _search_cache[key] = out
+    return out
+
+
 def quote(symbol):
     """(price, currency, long name) right now."""
     r = _chart(symbol, range="5d", interval="1d")

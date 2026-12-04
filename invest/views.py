@@ -5,6 +5,7 @@ from decimal import Decimal, InvalidOperation
 from django.contrib.auth.decorators import login_required
 from django.db import transaction
 from django.db.models import Q
+from django.http import JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 
 from budgetapp.scope import editable_transactions, family_for_request, get_scope
@@ -230,6 +231,16 @@ def holding_update(request, pk):
     if turned_on:
         prices.refresh(h)
     return _done(request, f"Saved {h.name}.")
+
+
+@login_required
+def search(request):
+    """Find an ETF or stock by name or symbol (for the add form)."""
+    try:
+        results = prices.search(request.GET.get("q"))
+    except prices.PriceError as e:
+        return JsonResponse({"results": [], "error": str(e)})
+    return JsonResponse({"results": results})
 
 
 @login_required
