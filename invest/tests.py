@@ -147,33 +147,48 @@ class InvestmentTests(TestCase):
         self.assertNotIn(rrsp_bank, for_reports(Scope(self.user, PERSONAL)).accounts())
         self.assertEqual(self.client.get("/networth/").status_code, 200)
 
-    def test_plans_have_their_own_page(self, _):
-        res = self.client.post("/investments/account/add/", {"name": "Sun Life DCPP", "kind": "dcpp", "section": "plans"})
-        self.assertRedirects(res, "/investments/retirement/", fetch_redirect_response=False)
-        plan = InvestAccount.objects.get(name="Sun Life DCPP")
-        self.client.post("/investments/holding/add/", {"account": plan.id, "mode": "manual", "name": "Balanced Fund",
-                                                        "start": "value", "value": "25000", "section": "plans"})
-        plans_page = self.client.get("/investments/retirement/")
-        self.assertContains(plans_page, "Sun Life DCPP")
-        self.assertNotContains(plans_page, "TFSA – Wealthsimple")
-        market_page = self.client.get("/investments/")
-        self.assertContains(market_page, "TFSA – Wealthsimple")
-        self.assertNotContains(market_page, "Sun Life DCPP")
-        self.assertEqual(calc.summary(Scope(self.user, PERSONAL), section="plans")["total_value"], 25000)
-        self.assertEqual(calc.summary(Scope(self.user, PERSONAL), section="market")["total_value"], 0)
-        # A work plan is locked retirement money on Net worth
-        from networth import calc as nw
-        tiers = {t["key"]: t["value"] for t in nw.summary(Scope(self.user, PERSONAL))["tiers"]}
-        self.assertEqual(tiers["locked"], 25000)
-        # RRSP is a retirement account; Group TFSA stays with ETFs & stocks
-        InvestAccount.objects.create(owner=self.user, name="My RRSP", kind="rrsp")
-        InvestAccount.objects.create(owner=self.user, name="Work group TFSA", kind="gtfsa")
-        self.assertContains(self.client.get("/investments/retirement/"), "My RRSP")
-        self.assertContains(self.client.get("/investments/"), "Work group TFSA")
-        self.assertRedirects(self.client.get("/investments/plans/"), "/investments/retirement/", fetch_redirect_response=False)
-        # Changing the type moves it to the other page
-        res = self.client.post(f"/investments/account/{self.acc.id}/", {"kind": "grsp", "section": "market"})
-        self.assertRedirects(res, "/investments/retirement/", fetch_redirect_response=False)
+    def test_one_tab_per_type(self, _):
+        dcpp = InvestAccount.objects.create(owner=self.user, name="Sun Life DCPP", kind="dcpp")
+        self.client.post("/investments/holding/add/", {"account": dcpp.id, "mode": "manual", "name": "Balanced Fund",
+                                                        "start": "value", "value": "25000", "section": "rpp"})
+        for name, kind in [("My RRSP", "rrsp"), ("Work group TFSA", "gtfsa"), ("Company DPSP", "dpsp"),
+                           ("Questrade", "nonreg")]:
+            InvestAccount.objects.create(owner=self.user, name=name, kind=kind)
+        where = {"/investments/": ["TFSA – Wealthsimple", "Work group TFSA"], "/investments/rrsp/": ["My RRSP"],
+                 "/investments/rpp/": ["Sun Life DCPP"], "/investments/dpsp/": ["Company DPSP"],
+                 "/investments/non-registered/": ["Questrade"]}
+        everyone = [n for names in where.values() for n in names]
+        for url, names in where.items():
+            page = self.client.get(url)
+            for n in everyone:
+                (self.assertContains if n in names else self.assertNotContains)(page, n)
+        self.assertEqual(self.client.get("/investments/nope/").status_code, 404)
+        self.assertRedirects(self.client.get("/investments/retirement/"), "/investments/rrsp/", fetch_redirect_response=False)
+        self.assertEqual(calc.summary(Scope(self.user, PERSONAL), section="rpp")["total_value"], 25000)
+        # Changing the type moves it to that tab
+        res = self.client.post(f"/investments/account/{self.acc.id}/", {"kind": "grsp", "section": "tfsa"})
+        self.assertRedirects(res, "/investments/rrsp/", fetch_redirect_response=False)
+
+    def test_dashboard_balance_is_banks_plus_tfsa_and_rrsp(self, _):
+        bank = Bank.objects.create(Bank="TD", user_id=self.user)
+        start = date.today() - timedelta(days=5)
+        Accounts.objects.create(user_id=self.user, Bank=bank, account_type="Chequing", account_name="Main",
+                                Starting_balance=1000, Starting_balance_date=start)
+        tfsa_cash = Accounts.objects.create(user_id=self.user, Bank=bank, account_type="Saving", account_name="WS TFSA",
+                                            Starting_balance=999, Starting_balance_date=start)
+        self.acc.linked_account = tfsa_cash
+        self.acc.save()
+        self.add(mode="auto", symbol="XEQT", exchange="TO", start="value", units="10")  # TFSA worth 400
+        rrsp = InvestAccount.objects.create(owner=self.user, name="RRSP", kind="rrsp")
+        dpsp = InvestAccount.objects.create(owner=self.user, name="DPSP", kind="dpsp")
+        for acc, value in [(rrsp, "7000"), (dpsp, "3000")]:
+            self.client.post("/investments/holding/add/", {"account": acc.id, "mode": "manual", "name": "Fund",
+                                                            "start": "value", "value": value})
+        # 1000 bank + 400 TFSA (not its 999 cash) + 7000 RRSP; not the DPSP
+        self.assertEqual(self.client.get("/expense/dashboard/current_balance/").json(), "8,400.00$")
+        page = self.client.get("/expense/dashboard/")
+        self.assertEqual(page.context["balance_parts"]["rrsp"], 7000)
+        self.assertContains(page, "mn-balance-parts")
 
     def test_rpp_is_an_investment_plan(self, _):
         import importlib
@@ -182,11 +197,11 @@ class InvestmentTests(TestCase):
             __import__("django.apps", fromlist=["apps"]).apps, None)
         old.refresh_from_db()
         self.assertEqual(old.kind, "rpp")
-        self.assertEqual(old.section, "plans")
+        self.assertEqual(old.section, "rpp")
         self.assertTrue(old.locked)
         self.client.post("/investments/account/add/", {"name": "Sun Life RPP", "kind": "tfsa"})
         self.assertEqual(InvestAccount.objects.get(name="Sun Life RPP").kind, "rpp")
-        self.assertContains(self.client.get("/investments/retirement/"), "Company RPP")
+        self.assertContains(self.client.get("/investments/rpp/"), "Company RPP")
 
     def test_search_by_name(self, _):
         prices._search_cache.clear()

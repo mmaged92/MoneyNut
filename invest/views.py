@@ -11,7 +11,24 @@ from django.shortcuts import get_object_or_404, redirect, render
 from budgetapp.scope import editable_transactions, family_for_request, get_scope
 
 from . import calc, prices
-from .models import ACCOUNT_KINDS, EXCHANGES, PLAN_KINDS, SECTIONS, WORK_PLAN_KINDS, Contribution, Holding, HoldingValue, InvestAccount
+from .models import (ACCOUNT_KINDS, EXCHANGES, LOCKED_KINDS, SECTION_KINDS, SECTIONS, WORK_PLAN_KINDS, Contribution,
+                     Holding, HoldingValue, InvestAccount, section_of)
+
+# What each tab says.
+INFO = {
+    "tfsa": {"sub": "TFSA and group TFSA", "placeholder": "e.g. TFSA – Wealthsimple", "add": "ETF or stock"},
+    "rrsp": {"sub": "RRSP and group RRSP", "placeholder": "e.g. RRSP – Wealthsimple, Group RRSP – Sun Life",
+             "add": "Fund, ETF or stock"},
+    "rpp": {"sub": "Registered pension plans (RPP, DCPP)", "placeholder": "e.g. Sun Life RPP", "add": "Fund"},
+    "dpsp": {"sub": "Deferred profit sharing plans", "placeholder": "e.g. Sun Life DPSP", "add": "Fund"},
+    "non-registered": {"sub": "Non-registered accounts, and FHSA and RESP", "placeholder": "e.g. Questrade cash account",
+                       "add": "ETF or stock"},
+}
+
+
+def section_url(section):
+    from django.urls import reverse
+    return reverse("investments") if section == "tfsa" else reverse("investments_section", args=[section])
 
 LIKELY = re.compile(r"(wealthsimple|questrade|qtrade|tfsa|rrsp|fhsa|resp|invest|brokerage|etf|stock|"
                     r"disnat|itrade|direct\s*invest|ws\s|td\s*easy|rbc\s*di|bmo\s*il)", re.I)
@@ -34,10 +51,10 @@ def _day(text, default=None):
 
 
 def _done(request, text, ok=True, section=None):
-    """Back to the page the form was on (ETFs & stocks or Investment plans)."""
+    """Back to the tab the form was on (or the tab the account now belongs to)."""
     request.session["inv_msg"] = {"text": text, "ok": ok}
     section = section or request.POST.get("section")
-    return redirect("investment_plans" if section == "plans" else "investments")
+    return redirect(section_url(section if section in SECTIONS else "tfsa"))
 
 
 def _linkable_accounts(user, current=None):
@@ -66,18 +83,21 @@ def _candidates(user, query=""):
 
 
 @login_required
-def investments(request, section="market"):
+def investments(request, section="tfsa"):
+    if section not in SECTIONS:
+        from django.http import Http404
+        raise Http404
     scope = get_scope(request)
     s = calc.summary(scope, section=section)
     my_accounts = list(calc.in_section(calc.editable_accounts(request.user), section))
     query = (request.GET.get("q") or "").strip()[:60]
-    plans = section == "plans"
     return render(request, "invest/investments.html", {
         **s,
-        "section": section, "section_title": SECTIONS[section], "plans": plans,
+        "section": section, "section_title": SECTIONS[section], "info": INFO[section],
+        "tabs": [{"key": k, "title": t, "url": section_url(k)} for k, t in SECTIONS.items()],
         "chart": calc.chart(scope, section=section),
         "kinds": ACCOUNT_KINDS, "exchanges": EXCHANGES,
-        "section_kinds": [(k, label) for k, label in ACCOUNT_KINDS if (k in PLAN_KINDS) == plans],
+        "section_kinds": [(k, label) for k, label in ACCOUNT_KINDS if k in SECTION_KINDS[section]],
         "my_accounts": my_accounts,
         "linkable": _linkable_accounts(request.user),
         "candidates": _candidates(request.user, query) if my_accounts else [],
@@ -92,11 +112,6 @@ def investments(request, section="market"):
 # ---------- accounts
 
 @login_required
-def investment_plans(request):
-    return investments(request, section="plans")
-
-
-@login_required
 def account_add(request):
     if request.method != "POST":
         return redirect("investments")
@@ -104,14 +119,14 @@ def account_add(request):
     if not name:
         return _done(request, "Give the account a name.", ok=False)
     kind = request.POST.get("kind") if request.POST.get("kind") in dict(ACCOUNT_KINDS) else "other"
-    if kind not in PLAN_KINDS and re.search(r"\bRPP\b", name, re.I):
+    if kind not in LOCKED_KINDS and re.search(r"\bRPP\b", name, re.I):
         kind = "rpp"  # a registered pension plan belongs with the other work plans
     link = None
     if request.POST.get("linked"):
         link = _linkable_accounts(request.user).filter(id=request.POST["linked"]).first()
     acc = InvestAccount.objects.create(owner=request.user, family=family_for_request(request), name=name[:120],
                                        kind=kind, linked_account=link)
-    what = "the funds" if acc.section == "plans" else "the ETFs or stocks"
+    what = "the funds" if acc.kind in WORK_PLAN_KINDS else "the ETFs or stocks"
     return _done(request, f"Added {name}. Now add {what} in it.", section=acc.section)
 
 

@@ -59,7 +59,14 @@
   <section class="card mn-kpi">
     <h2>Accounts balance</h2>
     <p class="mn-kpi-value" id="current-balance">…</p>
-    <p class="mn-kpi-note"><a href="{% url 'accounts_view' %}">See accounts</a></p>
+    {% if balance_parts.has_tfsa or balance_parts.has_rrsp %}
+    <ul class="list-unstyled small mb-1 mn-balance-parts">
+      <li><span>Bank accounts</span><b>{{ balance_parts.banks|floatformat:2|intcomma }}$</b></li>
+      <li><span>TFSA</span><b>{{ balance_parts.tfsa|floatformat:2|intcomma }}$</b></li>
+      <li><span>RRSP</span><b>{{ balance_parts.rrsp|floatformat:2|intcomma }}$</b></li>
+    </ul>
+    {% endif %}
+    <p class="mn-kpi-note"><a href="{% url 'accounts_view' %}">See accounts</a>{% if balance_parts.has_tfsa or balance_parts.has_rrsp %} · <a href="{% url 'investments' %}">Investments</a>{% endif %}</p>
   </section>
   <section class="card mn-kpi">
     <h2>Fixed bills left this month</h2>

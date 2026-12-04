@@ -562,3 +562,7 @@ input, select, textarea { font-family: var(--mn-font); }
 @media (max-width: 1099.98px) { .mn-topbar .mn-scope { display: none; } }
 
 @media (max-width: 1199.98px) { .mn-brand span { display: none; } .mn-topbar .mn-scope button { padding: 0 9px; } }
+
+/* Dashboard: Accounts balance breakdown (bank accounts, TFSA, RRSP) */
+.mn-balance-parts li { display: flex; justify-content: space-between; gap: 8px; color: var(--mn-muted); padding: 1px 0; }
+.mn-balance-parts b { color: var(--mn-text); font-weight: 600; }

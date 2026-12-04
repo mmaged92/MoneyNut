@@ -5,8 +5,9 @@ from . import views
 
 urlpatterns = [
     path("", views.investments, name="investments"),
-    path("retirement/", views.investment_plans, name="investment_plans"),
-    path("plans/", RedirectView.as_view(pattern_name="investment_plans", permanent=False)),
+    # old addresses of the retirement tab
+    path("retirement/", RedirectView.as_view(url="/investments/rrsp/", permanent=False)),
+    path("plans/", RedirectView.as_view(url="/investments/rrsp/", permanent=False)),
     path("account/add/", views.account_add, name="inv_account_add"),
     path("account/<int:pk>/", views.account_update, name="inv_account_update"),
     path("holding/add/", views.holding_add, name="inv_holding_add"),
@@ -16,4 +17,6 @@ urlpatterns = [
     path("mark/", views.mark, name="inv_mark"),
     path("money/add/", views.contribution_add, name="inv_money_add"),
     path("money/<int:pk>/delete/", views.contribution_delete, name="inv_money_delete"),
+    # a tab: rrsp/, rpp/, dpsp/, non-registered/ (TFSA is the main page); keep this last
+    path("<slug:section>/", views.investments, name="investments_section"),
 ]
