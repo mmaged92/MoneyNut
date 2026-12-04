@@ -7,6 +7,8 @@ class Migration(migrations.Migration):
 
     dependencies = [
         ('target', '0014_remove_budget_target_month_id_and_more'),
+        # saving's old month/year links must be gone before these tables are deleted
+        ('saving', '0004_remove_expectedincome_month_id_and_more'),
     ]
 
     operations = [

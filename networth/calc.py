@@ -29,6 +29,12 @@ def account_group(account):
     if override is not None:
         key = {"liquid": "cash", "easy": "invest", "locked": "locked"}.get(override.tier, "cash")
         return override.kind, override.tier, key
+    try:
+        inv = account.invest_account  # linked on the Investments page
+    except Exception:
+        inv = None
+    if inv is not None:
+        return ("retirement", "locked", "auto") if inv.locked else ("tfsa", "easy", "auto")
     name = account.account_name or ""
     if LOCKED_WORDS.search(name):
         return "retirement", "locked", "auto"
@@ -167,7 +173,11 @@ def summary(scope, day=None):
     from .prices import PriceBook
     day = day or date.today()
     book = PriceBook()
-    accounts = list(scope.accounts().select_related("user_id", "nw_group"))
+    from invest import calc as inv
+    inv_accounts = list(inv.accounts_for(scope))
+    linked = {a.linked_account_id for a in inv_accounts if a.linked_account_id}
+    accounts = [a for a in scope.accounts().select_related("user_id", "nw_group", "invest_account")
+                if a.id not in linked]  # counted by their investments instead
     cards = [a for a in accounts if a.account_type in CARD_TYPES]
     others = [a for a in accounts if a.account_type not in CARD_TYPES]
     banks = [a for a in others if account_group(a)[1] == "liquid"]
@@ -183,6 +193,10 @@ def summary(scope, day=None):
         kind, tier, _ = account_group(a)
         assets.append({"id": None, "name": a.account_name, "kind": kind, "kind_label": KIND_LABEL.get(kind, kind),
                        "tier": tier, "value": round(bank_balance(a, day), 2), "auto": True})
+    for a in inv_accounts:
+        assets.append({"id": None, "name": a.name, "kind": "retirement" if a.locked else "tfsa",
+                       "kind_label": a.get_kind_display() + " · Investments", "tier": "locked" if a.locked else "easy",
+                       "value": round(inv.account_value(a, day), 2), "auto": True})
     for a in assets_for(scope):
         latest = a.values.all()[0] if a.values.all() else None
         assets.append({"id": a.id, "name": a.name, "kind": a.kind, "kind_label": KIND_LABEL.get(a.kind, a.kind),
@@ -234,7 +248,10 @@ def summary(scope, day=None):
 def history(scope, months=12, today=None):
     """Assets, debts and net worth at the end of each of the last ``months`` months (plus today)."""
     today = today or date.today()
-    accounts = list(scope.accounts())
+    from invest import calc as inv
+    inv_accounts = list(inv.accounts_for(scope))
+    linked = {a.linked_account_id for a in inv_accounts if a.linked_account_id}
+    accounts = [a for a in scope.accounts() if a.id not in linked]
     banks = [a for a in accounts if a.account_type not in CARD_TYPES]
     cards = [a for a in accounts if a.account_type in CARD_TYPES]
     assets = list(assets_for(scope))
@@ -248,7 +265,8 @@ def history(scope, months=12, today=None):
     days.append(today)
     out = []
     for day in days:
-        a = sum(bank_balance(x, day) for x in banks) + sum(asset_value(x, day, book) for x in assets)
+        a = (sum(bank_balance(x, day) for x in banks) + sum(asset_value(x, day, book) for x in assets)
+             + sum(inv.account_value(x, day) for x in inv_accounts))
         d = sum(card_owed(x, day) for x in cards) + sum(debt_balance(x, day, p) for x, p in debts)
         out.append({"label": day.strftime("%b %Y") if day != today else "Today",
                     "assets": round(a, 2), "debts": round(d, 2), "net": round(a - d, 2)})

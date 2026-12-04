@@ -44,6 +44,7 @@
     /^\/(target|saving)\b|^\/trans\/keyword/.test(path) ? 'budgets' :
     /^\/expense\/insights/.test(path) ? 'insights' :
     /^\/networth/.test(path) ? 'networth' :
+    /^\/investments/.test(path) ? 'invest' :
     /^\/accounts/.test(path) ? 'accounts' :
     /^\/family/.test(path) ? 'family' : '';
   if (section) {
