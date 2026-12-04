@@ -12,19 +12,25 @@ from family.models import family
 
 ACCOUNT_KINDS = [
     ("tfsa", "TFSA"),
+    ("gtfsa", "Group TFSA"),
     ("fhsa", "FHSA"),
     ("resp", "RESP"),
     ("nonreg", "Non-registered"),
     ("rrsp", "RRSP"),
-    ("dcpp", "DCPP / pension plan"),
-    ("dpsp", "DPSP"),
     ("grsp", "Group RRSP"),
+    ("rpp", "RPP (registered pension plan)"),
+    ("dpsp", "DPSP"),
+    ("dcpp", "DCPP / pension plan"),
     ("other", "Other"),
 ]
-LOCKED_KINDS = {"rrsp", "dpsp", "dcpp", "grsp"}
-# Work plans (Sun Life, Canada Life…) get their own page: Investment plans.
-PLAN_KINDS = {"dpsp", "dcpp", "grsp"}
-SECTIONS = {"market": "ETFs & stocks", "plans": "Investment plans"}
+# Retirement money: locked on Net worth, left out of spending reports, and shown
+# on its own page (Retirement accounts). Everything else is under ETFs & stocks.
+LOCKED_KINDS = {"rrsp", "grsp", "rpp", "dpsp", "dcpp"}
+PLAN_KINDS = LOCKED_KINDS
+# Work plans (Sun Life, Canada Life…): funds usually have no public price, so
+# new funds in them start as "I'll update it myself".
+WORK_PLAN_KINDS = {"grsp", "rpp", "dpsp", "dcpp"}
+SECTIONS = {"market": "ETFs & stocks", "plans": "Retirement accounts"}
 EXCHANGES = [("TO", "Toronto (TSX)"), ("US", "US (NYSE, Nasdaq)"), ("NE", "Cboe Canada (NEO)"), ("RAW", "Other (full symbol)")]
 
 
