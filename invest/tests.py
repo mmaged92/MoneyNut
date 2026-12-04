@@ -149,11 +149,11 @@ class InvestmentTests(TestCase):
 
     def test_plans_have_their_own_page(self, _):
         res = self.client.post("/investments/account/add/", {"name": "Sun Life DCPP", "kind": "dcpp", "section": "plans"})
-        self.assertRedirects(res, "/investments/plans/", fetch_redirect_response=False)
+        self.assertRedirects(res, "/investments/retirement/", fetch_redirect_response=False)
         plan = InvestAccount.objects.get(name="Sun Life DCPP")
         self.client.post("/investments/holding/add/", {"account": plan.id, "mode": "manual", "name": "Balanced Fund",
                                                         "start": "value", "value": "25000", "section": "plans"})
-        plans_page = self.client.get("/investments/plans/")
+        plans_page = self.client.get("/investments/retirement/")
         self.assertContains(plans_page, "Sun Life DCPP")
         self.assertNotContains(plans_page, "TFSA – Wealthsimple")
         market_page = self.client.get("/investments/")
@@ -165,9 +165,28 @@ class InvestmentTests(TestCase):
         from networth import calc as nw
         tiers = {t["key"]: t["value"] for t in nw.summary(Scope(self.user, PERSONAL))["tiers"]}
         self.assertEqual(tiers["locked"], 25000)
+        # RRSP is a retirement account; Group TFSA stays with ETFs & stocks
+        InvestAccount.objects.create(owner=self.user, name="My RRSP", kind="rrsp")
+        InvestAccount.objects.create(owner=self.user, name="Work group TFSA", kind="gtfsa")
+        self.assertContains(self.client.get("/investments/retirement/"), "My RRSP")
+        self.assertContains(self.client.get("/investments/"), "Work group TFSA")
+        self.assertRedirects(self.client.get("/investments/plans/"), "/investments/retirement/", fetch_redirect_response=False)
         # Changing the type moves it to the other page
         res = self.client.post(f"/investments/account/{self.acc.id}/", {"kind": "grsp", "section": "market"})
-        self.assertRedirects(res, "/investments/plans/", fetch_redirect_response=False)
+        self.assertRedirects(res, "/investments/retirement/", fetch_redirect_response=False)
+
+    def test_rpp_is_an_investment_plan(self, _):
+        import importlib
+        old = InvestAccount.objects.create(owner=self.user, name="Company RPP", kind="other")
+        importlib.import_module("invest.migrations.0003_account_types").move_rpp_to_plans(
+            __import__("django.apps", fromlist=["apps"]).apps, None)
+        old.refresh_from_db()
+        self.assertEqual(old.kind, "rpp")
+        self.assertEqual(old.section, "plans")
+        self.assertTrue(old.locked)
+        self.client.post("/investments/account/add/", {"name": "Sun Life RPP", "kind": "tfsa"})
+        self.assertEqual(InvestAccount.objects.get(name="Sun Life RPP").kind, "rpp")
+        self.assertContains(self.client.get("/investments/retirement/"), "Company RPP")
 
     def test_search_by_name(self, _):
         prices._search_cache.clear()

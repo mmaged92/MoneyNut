@@ -11,7 +11,7 @@ from django.shortcuts import get_object_or_404, redirect, render
 from budgetapp.scope import editable_transactions, family_for_request, get_scope
 
 from . import calc, prices
-from .models import ACCOUNT_KINDS, EXCHANGES, PLAN_KINDS, SECTIONS, Contribution, Holding, HoldingValue, InvestAccount
+from .models import ACCOUNT_KINDS, EXCHANGES, PLAN_KINDS, SECTIONS, WORK_PLAN_KINDS, Contribution, Holding, HoldingValue, InvestAccount
 
 LIKELY = re.compile(r"(wealthsimple|questrade|qtrade|tfsa|rrsp|fhsa|resp|invest|brokerage|etf|stock|"
                     r"disnat|itrade|direct\s*invest|ws\s|td\s*easy|rbc\s*di|bmo\s*il)", re.I)
@@ -80,7 +80,8 @@ def investments(request, section="market"):
         "section_kinds": [(k, label) for k, label in ACCOUNT_KINDS if (k in PLAN_KINDS) == plans],
         "my_accounts": my_accounts,
         "linkable": _linkable_accounts(request.user),
-        "candidates": _candidates(request.user, query) if my_accounts and not plans else [],
+        "candidates": _candidates(request.user, query) if my_accounts else [],
+        "work_kinds": WORK_PLAN_KINDS,
         "query": query,
         "msg": request.session.pop("inv_msg", None),
         "today": date.today(),
@@ -103,6 +104,8 @@ def account_add(request):
     if not name:
         return _done(request, "Give the account a name.", ok=False)
     kind = request.POST.get("kind") if request.POST.get("kind") in dict(ACCOUNT_KINDS) else "other"
+    if kind not in PLAN_KINDS and re.search(r"\bRPP\b", name, re.I):
+        kind = "rpp"  # a registered pension plan belongs with the other work plans
     link = None
     if request.POST.get("linked"):
         link = _linkable_accounts(request.user).filter(id=request.POST["linked"]).first()
