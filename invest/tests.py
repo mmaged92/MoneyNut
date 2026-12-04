@@ -19,8 +19,18 @@ QUOTES = {"XEQT.TO": (40.0, "CAD", "iShares Core Equity ETF"), "VOO": (500.0, "U
 PAST = {"XEQT.TO": 30.0, "VOO": 400.0}
 
 
+SEARCH = {"quotes": [
+    {"symbol": "XEQT.NE", "shortname": "ISHARES CORE EQUITY", "exchDisp": "NEO", "quoteType": "ETF"},
+    {"symbol": "XEQT.TO", "longname": "iShares Core Equity ETF Portfolio", "exchDisp": "Toronto", "quoteType": "ETF"},
+    {"symbol": "XEQT=F", "shortname": "Futures", "exchDisp": "CME", "quoteType": "FUTURE"},
+    {"symbol": "VOO", "longname": "Vanguard S&P 500 ETF", "exchDisp": "NYSEArca", "quoteType": "ETF"},
+]}
+
+
 def fake_yahoo(url):
     u = urlparse(url)
+    if "/finance/search" in u.path:
+        return SEARCH
     symbol = u.path.rsplit("/", 1)[-1]
     if symbol not in QUOTES:
         return {"chart": {"result": None, "error": {"code": "Not Found"}}}
@@ -136,6 +146,14 @@ class InvestmentTests(TestCase):
         # The linked RRSP account is left out of the spending reports
         self.assertNotIn(rrsp_bank, for_reports(Scope(self.user, PERSONAL)).accounts())
         self.assertEqual(self.client.get("/networth/").status_code, 200)
+
+    def test_search_by_name(self, _):
+        prices._search_cache.clear()
+        res = self.client.get("/investments/search/", {"q": "ishares core"}).json()["results"]
+        self.assertEqual([r["symbol"] for r in res], ["XEQT.NE", "XEQT.TO", "VOO"])  # no futures
+        self.assertEqual((res[1]["base"], res[1]["market"]), ("XEQT", "TO"))
+        self.assertEqual((res[2]["base"], res[2]["market"]), ("VOO", "US"))
+        self.assertEqual(self.client.get("/investments/search/", {"q": "x"}).json()["results"], [])
 
     def test_others_cannot_edit(self, _):
         self.add(mode="auto", symbol="XEQT", exchange="TO", start="value", units="10")
