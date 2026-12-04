@@ -147,6 +147,28 @@ class InvestmentTests(TestCase):
         self.assertNotIn(rrsp_bank, for_reports(Scope(self.user, PERSONAL)).accounts())
         self.assertEqual(self.client.get("/networth/").status_code, 200)
 
+    def test_plans_have_their_own_page(self, _):
+        res = self.client.post("/investments/account/add/", {"name": "Sun Life DCPP", "kind": "dcpp", "section": "plans"})
+        self.assertRedirects(res, "/investments/plans/", fetch_redirect_response=False)
+        plan = InvestAccount.objects.get(name="Sun Life DCPP")
+        self.client.post("/investments/holding/add/", {"account": plan.id, "mode": "manual", "name": "Balanced Fund",
+                                                        "start": "value", "value": "25000", "section": "plans"})
+        plans_page = self.client.get("/investments/plans/")
+        self.assertContains(plans_page, "Sun Life DCPP")
+        self.assertNotContains(plans_page, "TFSA – Wealthsimple")
+        market_page = self.client.get("/investments/")
+        self.assertContains(market_page, "TFSA – Wealthsimple")
+        self.assertNotContains(market_page, "Sun Life DCPP")
+        self.assertEqual(calc.summary(Scope(self.user, PERSONAL), section="plans")["total_value"], 25000)
+        self.assertEqual(calc.summary(Scope(self.user, PERSONAL), section="market")["total_value"], 0)
+        # A work plan is locked retirement money on Net worth
+        from networth import calc as nw
+        tiers = {t["key"]: t["value"] for t in nw.summary(Scope(self.user, PERSONAL))["tiers"]}
+        self.assertEqual(tiers["locked"], 25000)
+        # Changing the type moves it to the other page
+        res = self.client.post(f"/investments/account/{self.acc.id}/", {"kind": "grsp", "section": "market"})
+        self.assertRedirects(res, "/investments/plans/", fetch_redirect_response=False)
+
     def test_search_by_name(self, _):
         prices._search_cache.clear()
         res = self.client.get("/investments/search/", {"q": "ishares core"}).json()["results"]

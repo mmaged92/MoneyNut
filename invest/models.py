@@ -16,10 +16,15 @@ ACCOUNT_KINDS = [
     ("resp", "RESP"),
     ("nonreg", "Non-registered"),
     ("rrsp", "RRSP"),
-    ("dpsp", "DPSP / work plan"),
+    ("dcpp", "DCPP / pension plan"),
+    ("dpsp", "DPSP"),
+    ("grsp", "Group RRSP"),
     ("other", "Other"),
 ]
-LOCKED_KINDS = {"rrsp", "dpsp"}
+LOCKED_KINDS = {"rrsp", "dpsp", "dcpp", "grsp"}
+# Work plans (Sun Life, Canada Life…) get their own page: Investment plans.
+PLAN_KINDS = {"dpsp", "dcpp", "grsp"}
+SECTIONS = {"market": "ETFs & stocks", "plans": "Investment plans"}
 EXCHANGES = [("TO", "Toronto (TSX)"), ("US", "US (NYSE, Nasdaq)"), ("NE", "Cboe Canada (NEO)"), ("RAW", "Other (full symbol)")]
 
 
@@ -43,6 +48,10 @@ class InvestAccount(models.Model):
     @property
     def locked(self):
         return self.kind in LOCKED_KINDS
+
+    @property
+    def section(self):
+        return "plans" if self.kind in PLAN_KINDS else "market"
 
 
 class Holding(models.Model):
