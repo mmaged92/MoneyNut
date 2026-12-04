@@ -1,9 +1,12 @@
 {% extends "layout.html" %}
 {% load humanize %}
-{% block title %}Investments{% endblock %}
+{% block title %}{{ section_title }} · Investments{% endblock %}
 
 {% block extra_head %}
 <style>
+  .inv-tabs { display: flex; gap: 6px; margin-bottom: 16px; border-bottom: 1px solid var(--mn-border); }
+  .inv-tabs a { padding: 8px 14px; color: var(--mn-text-2); text-decoration: none; font-weight: 600; border-bottom: 3px solid transparent; margin-bottom: -1px; }
+  .inv-tabs a[aria-current="page"] { color: var(--mn-accent); border-bottom-color: var(--mn-accent); }
   .inv-up { color: var(--mn-success, #1F8A4C); }
   .inv-down { color: var(--mn-danger, #C0392B); }
   .inv-kpi .mn-kpi-value { font-size: 28px; }
@@ -38,29 +41,34 @@
 {% block content %}
 <div class="mn-page-head">
   <div>
-    <p class="mn-sub">{% if mn_family_view %}Household · {% endif %}ETFs, stocks and investment accounts</p>
+    <p class="mn-sub">{% if mn_family_view %}Household · {% endif %}{% if plans %}Work plans like DCPP, DPSP and group RRSP{% else %}ETFs, stocks and investment accounts{% endif %}</p>
     <h1>Investments</h1>
   </div>
   <div class="d-flex flex-wrap gap-2">
-    {% if my_accounts %}<button class="btn btn-primary" type="button" data-bs-toggle="collapse" data-bs-target="#invAddHolding" aria-expanded="false" aria-controls="invAddHolding"><i class="fa-solid fa-plus" aria-hidden="true"></i> ETF or stock</button>{% endif %}
-    <button class="btn {% if my_accounts %}btn-outline-secondary{% else %}btn-primary{% endif %}" type="button" data-bs-toggle="collapse" data-bs-target="#invAddAccount" aria-expanded="false" aria-controls="invAddAccount"><i class="fa-solid fa-plus" aria-hidden="true"></i> Investment account</button>
+    {% if my_accounts %}<button class="btn btn-primary" type="button" data-bs-toggle="collapse" data-bs-target="#invAddHolding" aria-expanded="false" aria-controls="invAddHolding"><i class="fa-solid fa-plus" aria-hidden="true"></i> {% if plans %}Fund{% else %}ETF or stock{% endif %}</button>{% endif %}
+    <button class="btn {% if my_accounts %}btn-outline-secondary{% else %}btn-primary{% endif %}" type="button" data-bs-toggle="collapse" data-bs-target="#invAddAccount" aria-expanded="false" aria-controls="invAddAccount"><i class="fa-solid fa-plus" aria-hidden="true"></i> {% if plans %}Investment plan{% else %}Investment account{% endif %}</button>
   </div>
 </div>
+
+<nav class="inv-tabs" aria-label="Investments">
+  <a href="{% url 'investments' %}" {% if not plans %}aria-current="page"{% endif %}><i class="fa-solid fa-arrow-trend-up" aria-hidden="true"></i> ETFs &amp; stocks</a>
+  <a href="{% url 'investment_plans' %}" {% if plans %}aria-current="page"{% endif %}><i class="fa-solid fa-briefcase" aria-hidden="true"></i> Investment plans</a>
+</nav>
 
 {% if msg %}<div class="alert {% if msg.ok %}alert-success{% else %}alert-danger{% endif %}" role="status">{{ msg.text }}</div>{% endif %}
 
 <div class="collapse{% if not my_accounts %} show{% endif %}" id="invAddAccount">
   <section class="card mb-3">
-    <h2 class="h6">Add an investment account</h2>
-    <form method="post" action="{% url 'inv_account_add' %}" class="row g-2 align-items-end" id="invAccountForm">{% csrf_token %}
-      <div class="col-sm-6 col-lg-4"><label class="form-label" for="iaName">Name</label><input class="form-control" id="iaName" name="name" placeholder="e.g. TFSA – Wealthsimple" required></div>
+    <h2 class="h6">{% if plans %}Add an investment plan{% else %}Add an investment account{% endif %}</h2>
+    <form method="post" action="{% url 'inv_account_add' %}" class="row g-2 align-items-end" id="invAccountForm">{% csrf_token %}<input type="hidden" name="section" value="{{ section }}">
+      <div class="col-sm-6 col-lg-4"><label class="form-label" for="iaName">Name</label><input class="form-control" id="iaName" name="name" placeholder="{% if plans %}e.g. Sun Life DCPP{% else %}e.g. TFSA – Wealthsimple{% endif %}" required></div>
       <div class="col-sm-6 col-lg-3"><label class="form-label" for="iaKind">Type</label>
-        <select class="form-select" id="iaKind" name="kind">{% for k, label in kinds %}<option value="{{ k }}">{{ label }}</option>{% endfor %}</select></div>
+        <select class="form-select" id="iaKind" name="kind">{% for k, label in section_kinds %}<option value="{{ k }}">{{ label }}</option>{% endfor %}</select></div>
       <div class="col-sm-12 col-lg-5"><label class="form-label" for="iaLink">Same account in MoneyNut <small class="text-muted">(optional)</small></label>
         <select class="form-select" id="iaLink" name="linked"><option value="">Not in MoneyNut</option>{% for a in linkable %}<option value="{{ a.id }}">{{ a.account_name }}</option>{% endfor %}</select></div>
       <div class="col-12 small text-muted">Linking it means Net worth counts this account's investments instead of its cash balance, so nothing is counted twice.</div>
       <div class="col-12">{% include "_family_checkbox.html" with form_id="IA" %}</div>
-      <div class="col-12"><button class="btn btn-primary" type="submit">Add account</button></div>
+      <div class="col-12"><button class="btn btn-primary" type="submit">{% if plans %}Add plan{% else %}Add account{% endif %}</button></div>
     </form>
   </section>
 </div>
@@ -68,15 +76,15 @@
 {% if my_accounts %}
 <div class="collapse" id="invAddHolding">
   <section class="card mb-3">
-    <h2 class="h6">Add an ETF or stock</h2>
-    <form method="post" action="{% url 'inv_holding_add' %}" class="row g-3" id="invHoldingForm">{% csrf_token %}
+    <h2 class="h6">{% if plans %}Add a fund{% else %}Add an ETF or stock{% endif %}</h2>
+    <form method="post" action="{% url 'inv_holding_add' %}" class="row g-3" id="invHoldingForm">{% csrf_token %}<input type="hidden" name="section" value="{{ section }}">
       <div class="col-sm-6 col-lg-4"><label class="form-label" for="ihAcc">Account</label>
         <select class="form-select" id="ihAcc" name="account">{% for a in my_accounts %}<option value="{{ a.id }}">{{ a.name }}</option>{% endfor %}</select></div>
       <div class="col-12">
         <span class="form-label d-block">How should its value update?</span>
         <div class="inv-choice" role="radiogroup">
-          <label><input type="radio" name="mode" value="auto" checked>Automatically, every day at {{ update_hour|add:"-12" }} PM</label>
-          <label><input type="radio" name="mode" value="manual">I'll update it myself</label>
+          <label><input type="radio" name="mode" value="auto" {% if not plans %}checked{% endif %}>Automatically, every day at {{ update_hour|add:"-12" }} PM</label>
+          <label><input type="radio" name="mode" value="manual" {% if plans %}checked{% endif %}>I'll update it myself</label>
         </div>
       </div>
       <div class="col-12 inv-search">
@@ -89,7 +97,7 @@
       <div class="col-sm-6 col-lg-3"><label class="form-label" for="ihSym">Symbol <span class="inv-manual-only text-muted small">(optional)</span></label><input class="form-control text-uppercase" id="ihSym" name="symbol" placeholder="e.g. XEQT, VFV, AAPL" autocomplete="off"></div>
       <div class="col-sm-6 col-lg-3 inv-auto-only"><label class="form-label" for="ihEx">Market</label>
         <select class="form-select" id="ihEx" name="exchange">{% for k, label in exchanges %}<option value="{{ k }}">{{ label }}</option>{% endfor %}</select></div>
-      <div class="col-sm-12 col-lg-6"><label class="form-label" for="ihName">Name <span class="text-muted small">(optional)</span></label><input class="form-control" id="ihName" name="name" placeholder="e.g. iShares All-Equity ETF"></div>
+      <div class="col-sm-12 col-lg-6"><label class="form-label" for="ihName">Name <span class="text-muted small">(optional)</span></label><input class="form-control" id="ihName" name="name" placeholder="{% if plans %}e.g. Sun Life Balanced Fund{% else %}e.g. iShares All-Equity ETF{% endif %}"></div>
       <div class="col-12">
         <span class="form-label d-block">Start from</span>
         <div class="inv-choice" role="radiogroup">
@@ -111,9 +119,9 @@
 {% if holdings_count or total_moved %}
 <div class="mn-kpis">
   <section class="card mn-kpi mn-kpi-hero"><h2>Total value</h2><p class="mn-kpi-value">{{ total_value|floatformat:0|intcomma }}$</p><p class="mn-kpi-note">{{ holdings_count }} holding{{ holdings_count|pluralize }}{% if total_cash %} + {{ total_cash|floatformat:0|intcomma }}$ not invested yet{% endif %}</p></section>
-  <section class="card mn-kpi inv-kpi"><h2>What you paid</h2><p class="mn-kpi-value">{{ total_cost|floatformat:0|intcomma }}$</p><p class="mn-kpi-note">For the ETFs and stocks you hold</p></section>
+  <section class="card mn-kpi inv-kpi"><h2>What you paid</h2><p class="mn-kpi-value">{{ total_cost|floatformat:0|intcomma }}$</p><p class="mn-kpi-note">{% if plans %}For the funds in your plans{% else %}For the ETFs and stocks you hold{% endif %}</p></section>
   <section class="card mn-kpi inv-kpi"><h2>Gain</h2><p class="mn-kpi-value {% if total_gain >= 0 %}inv-up{% else %}inv-down{% endif %}">{% if total_gain >= 0 %}+{% endif %}{{ total_gain|floatformat:0|intcomma }}$</p><p class="mn-kpi-note {% if total_gain >= 0 %}inv-up{% else %}inv-down{% endif %}">{% if total_pct >= 0 %}+{% endif %}{{ total_pct }}% since you bought</p></section>
-  <section class="card mn-kpi inv-kpi"><h2>Money moved in</h2><p class="mn-kpi-value">{{ total_moved|floatformat:0|intcomma }}$</p><p class="mn-kpi-note">From your bank accounts</p></section>
+  <section class="card mn-kpi inv-kpi"><h2>Money moved in</h2><p class="mn-kpi-value">{{ total_moved|floatformat:0|intcomma }}$</p><p class="mn-kpi-note">{% if plans %}Contributions you added{% else %}From your bank accounts{% endif %}</p></section>
 </div>
 
 {% if chart|length > 1 %}
@@ -125,8 +133,18 @@
 {% elif my_accounts %}
 <section class="card mb-3"><div class="mn-empty">
   <div class="mn-empty-icon" aria-hidden="true"><i class="fa-solid fa-arrow-trend-up"></i></div>
-  <h2>Add your first ETF or stock</h2>
-  <p>Pick automatic updates with the symbol (like XEQT), or update it yourself.</p>
+  {% if plans %}<h2>Add the funds in your plan</h2>
+  <p>Type what each fund is worth from your plan statement or website, and update it whenever you check.</p>
+  {% else %}<h2>Add your first ETF or stock</h2>
+  <p>Pick automatic updates with the symbol (like XEQT), or update it yourself.</p>{% endif %}
+</div></section>
+{% endif %}
+
+{% if plans and not my_accounts %}
+<section class="card mb-3"><div class="mn-empty">
+  <div class="mn-empty-icon" aria-hidden="true"><i class="fa-solid fa-briefcase"></i></div>
+  <h2>No investment plans yet</h2>
+  <p>Add your work plan (for example Sun Life DCPP) above, then the funds in it.</p>
 </div></section>
 {% endif %}
 
@@ -165,7 +183,7 @@
         <tr><td colspan="6" class="border-0 pt-0">
           <details class="inv-edit">
             <summary><i class="fa-solid fa-pen fa-xs" aria-hidden="true"></i> {% if r.h.auto %}Edit{% else %}Update value or edit{% endif %}</summary>
-            <form method="post" action="{% url 'inv_holding_update' r.h.id %}" class="row g-2 align-items-end mt-1">{% csrf_token %}
+            <form method="post" action="{% url 'inv_holding_update' r.h.id %}" class="row g-2 align-items-end mt-1">{% csrf_token %}<input type="hidden" name="section" value="{{ section }}">
               <div class="col-sm-6 col-lg-3"><label class="form-label" for="hv{{ r.h.id }}">Worth now ($)</label><input class="form-control" id="hv{{ r.h.id }}" name="value" inputmode="decimal" placeholder="{% if r.h.auto %}leave empty: automatic{% else %}{{ r.value|floatformat:2 }}{% endif %}"></div>
               <div class="col-sm-6 col-lg-2"><label class="form-label" for="hd{{ r.h.id }}">On</label><input class="form-control" id="hd{{ r.h.id }}" type="date" name="date" value="{{ today|date:'Y-m-d' }}" max="{{ today|date:'Y-m-d' }}"></div>
               <div class="col-sm-4 col-lg-2"><label class="form-label" for="hu{{ r.h.id }}">Units</label><input class="form-control" id="hu{{ r.h.id }}" name="units" inputmode="decimal" value="{% if r.h.units %}{{ r.h.units|floatformat:'-6' }}{% endif %}"></div>
@@ -184,7 +202,7 @@
     </table>
   </div>
   {% else %}
-  <p class="text-muted small mb-2">No ETFs or stocks in this account yet.</p>
+  <p class="text-muted small mb-2">{% if plans %}No funds in this plan yet.{% else %}No ETFs or stocks in this account yet.{% endif %}</p>
   {% endif %}
 
   <details class="inv-edit mt-2">
@@ -196,12 +214,12 @@
         <span class="text-muted" style="min-width: 84px">{{ c.date|date:"M j, Y" }}</span>
         <span class="flex-grow-1">{{ c.note|default:"Added by hand" }}{% if c.trans %} <span class="inv-badge">from transactions</span>{% endif %}</span>
         <strong>{{ c.amount|floatformat:2|intcomma }}$</strong>
-        <form method="post" action="{% url 'inv_money_delete' c.id %}">{% csrf_token %}<button class="btn btn-link btn-sm text-muted p-0" type="submit" aria-label="Remove this amount" title="Remove">✕</button></form>
+        <form method="post" action="{% url 'inv_money_delete' c.id %}">{% csrf_token %}<input type="hidden" name="section" value="{{ section }}"><button class="btn btn-link btn-sm text-muted p-0" type="submit" aria-label="Remove this amount" title="Remove">✕</button></form>
       </li>
       {% endfor %}
     </ul>
     {% endif %}
-    <form method="post" action="{% url 'inv_money_add' %}" class="row g-2 align-items-end mt-1">{% csrf_token %}
+    <form method="post" action="{% url 'inv_money_add' %}" class="row g-2 align-items-end mt-1">{% csrf_token %}<input type="hidden" name="section" value="{{ section }}">
       <input type="hidden" name="account" value="{{ acc.a.id }}">
       <div class="col-sm-4 col-lg-2"><label class="form-label" for="ma{{ acc.a.id }}">Amount ($)</label><input class="form-control" id="ma{{ acc.a.id }}" name="amount" inputmode="decimal" required></div>
       <div class="col-sm-4 col-lg-2"><label class="form-label" for="md{{ acc.a.id }}">Date</label><input class="form-control" id="md{{ acc.a.id }}" type="date" name="date" value="{{ today|date:'Y-m-d' }}" max="{{ today|date:'Y-m-d' }}"></div>
@@ -212,7 +230,7 @@
 
   <details class="inv-edit mt-2">
     <summary><i class="fa-solid fa-gear fa-xs" aria-hidden="true"></i> Account settings</summary>
-    <form method="post" action="{% url 'inv_account_update' acc.a.id %}" class="row g-2 align-items-end mt-1">{% csrf_token %}
+    <form method="post" action="{% url 'inv_account_update' acc.a.id %}" class="row g-2 align-items-end mt-1">{% csrf_token %}<input type="hidden" name="section" value="{{ section }}">
       <div class="col-sm-6 col-lg-4"><label class="form-label" for="an{{ acc.a.id }}">Name</label><input class="form-control" id="an{{ acc.a.id }}" name="name" value="{{ acc.a.name }}"></div>
       <div class="col-sm-6 col-lg-3"><label class="form-label" for="ak{{ acc.a.id }}">Type</label>
         <select class="form-select" id="ak{{ acc.a.id }}" name="kind">{% for k, label in kinds %}<option value="{{ k }}" {% if k == acc.a.kind %}selected{% endif %}>{{ label }}</option>{% endfor %}</select></div>
@@ -227,7 +245,7 @@
 </section>
 {% endfor %}
 
-{% if my_accounts %}
+{% if my_accounts and not plans %}
 <section class="card mb-3" id="invMark">
   <div class="mn-panel-head"><h2>Mark money as investment</h2><span class="mn-hint">Transfers and payments from your bank accounts</span></div>
   <p class="small text-muted">Moved money from your bank account into an investment account? Mark it here. It then counts as money put into that account, and it no longer counts as spending in your reports.</p>
@@ -249,7 +267,7 @@
           <td class="text-muted text-nowrap">{{ t.Accounts_id.account_name|default:"—" }}</td>
           <td class="text-end fw-semibold text-nowrap">{{ t.amount|floatformat:2|intcomma }}$</td>
           <td>
-            <form method="post" action="{% url 'inv_mark' %}" class="d-flex gap-1">{% csrf_token %}
+            <form method="post" action="{% url 'inv_mark' %}" class="d-flex gap-1">{% csrf_token %}<input type="hidden" name="section" value="{{ section }}">
               <input type="hidden" name="trans" value="{{ t.id }}">
               <select class="form-select form-select-sm" name="account" aria-label="Investment account for {{ t.description }}">{% for a in my_accounts %}<option value="{{ a.id }}">{{ a.name }}</option>{% endfor %}</select>
               <button class="btn btn-primary btn-sm text-nowrap" type="submit">Mark</button>
@@ -268,7 +286,7 @@
 
 <div class="d-flex flex-wrap align-items-center gap-2 small text-muted mb-3">
   <span><i class="fa-solid fa-arrows-rotate" aria-hidden="true"></i> Automatic prices update every day at {{ update_hour|add:"-12" }} PM (from Yahoo Finance; only the symbols are sent). Prices in USD are converted to CAD.</span>
-  <form method="post" action="{% url 'inv_refresh' %}" class="d-inline">{% csrf_token %}<button class="btn btn-link btn-sm p-0" type="submit">Update now</button></form>
+  <form method="post" action="{% url 'inv_refresh' %}" class="d-inline">{% csrf_token %}<input type="hidden" name="section" value="{{ section }}"><button class="btn btn-link btn-sm p-0" type="submit">Update now</button></form>
 </div>
 
 {{ chart|json_script:"invChartData" }}

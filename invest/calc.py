@@ -4,10 +4,19 @@ from datetime import date, timedelta
 
 from django.db.models import Q
 
-from .models import Contribution, Holding, InvestAccount
+from .models import PLAN_KINDS, Contribution, Holding, InvestAccount
 
 
-def accounts_for(scope):
+def in_section(qs, section=None):
+    """``plans``: work plans (DCPP, DPSP, group RRSP); ``market``: everything else; None: all."""
+    if section == "plans":
+        return qs.filter(kind__in=PLAN_KINDS)
+    if section == "market":
+        return qs.exclude(kind__in=PLAN_KINDS)
+    return qs
+
+
+def accounts_for(scope, section=None):
     """Personal: mine + household accounts. Family: household accounts only."""
     if scope.is_family:
         q = Q(family=scope.family)
@@ -15,7 +24,7 @@ def accounts_for(scope):
         q = Q(owner=scope.user)
         if scope.family:
             q |= Q(family=scope.family)
-    return (InvestAccount.objects.filter(q).select_related("owner", "linked_account")
+    return (in_section(InvestAccount.objects.filter(q), section).select_related("owner", "linked_account")
             .prefetch_related("holdings__values", "contributions__trans"))
 
 
@@ -68,11 +77,11 @@ def _pct(gain, base):
     return round(gain * 100 / base, 2) if base else 0.0
 
 
-def summary(scope, today=None):
+def summary(scope, today=None, section=None):
     today = today or date.today()
     accounts = []
     totals = {"value": 0.0, "cost": 0.0, "moved": 0.0, "cash": 0.0}
-    for acc in accounts_for(scope):
+    for acc in accounts_for(scope, section):
         rows = []
         for h in acc.holdings.all():
             s = Series(h)
@@ -112,10 +121,10 @@ def summary(scope, today=None):
     }
 
 
-def chart(scope, today=None):
+def chart(scope, today=None, section=None):
     """Value of all holdings vs what you paid, from the first purchase to today."""
     today = today or date.today()
-    holdings = [h for acc in accounts_for(scope) for h in acc.holdings.all()]
+    holdings = [h for acc in accounts_for(scope, section) for h in acc.holdings.all()]
     if not holdings:
         return []
     start = max(min(h.bought_on for h in holdings), today - timedelta(days=5 * 365))

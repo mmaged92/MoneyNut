@@ -11,7 +11,7 @@ from django.shortcuts import get_object_or_404, redirect, render
 from budgetapp.scope import editable_transactions, family_for_request, get_scope
 
 from . import calc, prices
-from .models import ACCOUNT_KINDS, EXCHANGES, Contribution, Holding, HoldingValue, InvestAccount
+from .models import ACCOUNT_KINDS, EXCHANGES, PLAN_KINDS, SECTIONS, Contribution, Holding, HoldingValue, InvestAccount
 
 LIKELY = re.compile(r"(wealthsimple|questrade|qtrade|tfsa|rrsp|fhsa|resp|invest|brokerage|etf|stock|"
                     r"disnat|itrade|direct\s*invest|ws\s|td\s*easy|rbc\s*di|bmo\s*il)", re.I)
@@ -33,9 +33,11 @@ def _day(text, default=None):
     return min(d, date.today())
 
 
-def _done(request, text, ok=True, anchor=""):
+def _done(request, text, ok=True, section=None):
+    """Back to the page the form was on (ETFs & stocks or Investment plans)."""
     request.session["inv_msg"] = {"text": text, "ok": ok}
-    return redirect("investments")
+    section = section or request.POST.get("section")
+    return redirect("investment_plans" if section == "plans" else "investments")
 
 
 def _linkable_accounts(user, current=None):
@@ -64,18 +66,21 @@ def _candidates(user, query=""):
 
 
 @login_required
-def investments(request):
+def investments(request, section="market"):
     scope = get_scope(request)
-    s = calc.summary(scope)
-    my_accounts = list(calc.editable_accounts(request.user))
+    s = calc.summary(scope, section=section)
+    my_accounts = list(calc.in_section(calc.editable_accounts(request.user), section))
     query = (request.GET.get("q") or "").strip()[:60]
+    plans = section == "plans"
     return render(request, "invest/investments.html", {
         **s,
-        "chart": calc.chart(scope),
+        "section": section, "section_title": SECTIONS[section], "plans": plans,
+        "chart": calc.chart(scope, section=section),
         "kinds": ACCOUNT_KINDS, "exchanges": EXCHANGES,
+        "section_kinds": [(k, label) for k, label in ACCOUNT_KINDS if (k in PLAN_KINDS) == plans],
         "my_accounts": my_accounts,
         "linkable": _linkable_accounts(request.user),
-        "candidates": _candidates(request.user, query) if my_accounts else [],
+        "candidates": _candidates(request.user, query) if my_accounts and not plans else [],
         "query": query,
         "msg": request.session.pop("inv_msg", None),
         "today": date.today(),
@@ -84,6 +89,11 @@ def investments(request):
 
 
 # ---------- accounts
+
+@login_required
+def investment_plans(request):
+    return investments(request, section="plans")
+
 
 @login_required
 def account_add(request):
@@ -96,9 +106,10 @@ def account_add(request):
     link = None
     if request.POST.get("linked"):
         link = _linkable_accounts(request.user).filter(id=request.POST["linked"]).first()
-    InvestAccount.objects.create(owner=request.user, family=family_for_request(request), name=name[:120],
-                                 kind=kind, linked_account=link)
-    return _done(request, f"Added {name}. Now add the ETFs or stocks in it.")
+    acc = InvestAccount.objects.create(owner=request.user, family=family_for_request(request), name=name[:120],
+                                       kind=kind, linked_account=link)
+    what = "the funds" if acc.section == "plans" else "the ETFs or stocks"
+    return _done(request, f"Added {name}. Now add {what} in it.", section=acc.section)
 
 
 @login_required
@@ -123,7 +134,9 @@ def account_update(request, pk):
     if request.POST.get("family_present"):
         acc.family = family_for_request(request)
     acc.save()
-    return _done(request, f"Saved {acc.name}.")
+    moved = acc.section != request.POST.get("section", acc.section)
+    return _done(request, f"Saved {acc.name}." + (f" It's now under {SECTIONS[acc.section]}." if moved else ""),
+                 section=acc.section)
 
 
 # ---------- holdings
