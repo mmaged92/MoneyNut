@@ -41,27 +41,26 @@
 {% block content %}
 <div class="mn-page-head">
   <div>
-    <p class="mn-sub">{% if mn_family_view %}Household · {% endif %}{% if plans %}RRSP, group RRSP, RPP, DPSP and pension plans{% else %}TFSA, group TFSA and other investment accounts{% endif %}</p>
+    <p class="mn-sub">{% if mn_family_view %}Household · {% endif %}{{ info.sub }}</p>
     <h1>Investments</h1>
   </div>
   <div class="d-flex flex-wrap gap-2">
-    {% if my_accounts %}<button class="btn btn-primary" type="button" data-bs-toggle="collapse" data-bs-target="#invAddHolding" aria-expanded="false" aria-controls="invAddHolding"><i class="fa-solid fa-plus" aria-hidden="true"></i> {% if plans %}Fund, ETF or stock{% else %}ETF or stock{% endif %}</button>{% endif %}
-    <button class="btn {% if my_accounts %}btn-outline-secondary{% else %}btn-primary{% endif %}" type="button" data-bs-toggle="collapse" data-bs-target="#invAddAccount" aria-expanded="false" aria-controls="invAddAccount"><i class="fa-solid fa-plus" aria-hidden="true"></i> {% if plans %}Retirement account{% else %}Investment account{% endif %}</button>
+    {% if my_accounts %}<button class="btn btn-primary" type="button" data-bs-toggle="collapse" data-bs-target="#invAddHolding" aria-expanded="false" aria-controls="invAddHolding"><i class="fa-solid fa-plus" aria-hidden="true"></i> {{ info.add }}</button>{% endif %}
+    <button class="btn {% if my_accounts %}btn-outline-secondary{% else %}btn-primary{% endif %}" type="button" data-bs-toggle="collapse" data-bs-target="#invAddAccount" aria-expanded="false" aria-controls="invAddAccount"><i class="fa-solid fa-plus" aria-hidden="true"></i> {{ section_title }} account</button>
   </div>
 </div>
 
 <nav class="inv-tabs" aria-label="Investments">
-  <a href="{% url 'investments' %}" {% if not plans %}aria-current="page"{% endif %}><i class="fa-solid fa-arrow-trend-up" aria-hidden="true"></i> ETFs &amp; stocks</a>
-  <a href="{% url 'investment_plans' %}" {% if plans %}aria-current="page"{% endif %}><i class="fa-solid fa-umbrella-beach" aria-hidden="true"></i> Retirement accounts</a>
+  {% for t in tabs %}<a href="{{ t.url }}" {% if t.key == section %}aria-current="page"{% endif %}>{{ t.title }}</a>{% endfor %}
 </nav>
 
 {% if msg %}<div class="alert {% if msg.ok %}alert-success{% else %}alert-danger{% endif %}" role="status">{{ msg.text }}</div>{% endif %}
 
 <div class="collapse{% if not my_accounts %} show{% endif %}" id="invAddAccount">
   <section class="card mb-3">
-    <h2 class="h6">{% if plans %}Add a retirement account{% else %}Add an investment account{% endif %}</h2>
+    <h2 class="h6">Add a new {{ section_title }} account</h2>
     <form method="post" action="{% url 'inv_account_add' %}" class="row g-2 align-items-end" id="invAccountForm">{% csrf_token %}<input type="hidden" name="section" value="{{ section }}">
-      <div class="col-sm-6 col-lg-4"><label class="form-label" for="iaName">Name</label><input class="form-control" id="iaName" name="name" placeholder="{% if plans %}e.g. Sun Life RPP, RRSP – Wealthsimple{% else %}e.g. TFSA – Wealthsimple{% endif %}" required></div>
+      <div class="col-sm-6 col-lg-4"><label class="form-label" for="iaName">Name</label><input class="form-control" id="iaName" name="name" placeholder="{{ info.placeholder }}" required></div>
       <div class="col-sm-6 col-lg-3"><label class="form-label" for="iaKind">Type</label>
         <select class="form-select" id="iaKind" name="kind">{% for k, label in section_kinds %}<option value="{{ k }}">{{ label }}</option>{% endfor %}</select></div>
       <div class="col-sm-12 col-lg-5"><label class="form-label" for="iaLink">Same account in MoneyNut <small class="text-muted">(optional)</small></label>
@@ -76,7 +75,7 @@
 {% if my_accounts %}
 <div class="collapse" id="invAddHolding">
   <section class="card mb-3">
-    <h2 class="h6">{% if plans %}Add a fund, ETF or stock{% else %}Add an ETF or stock{% endif %}</h2>
+    <h2 class="h6">Add: {{ info.add }}</h2>
     <form method="post" action="{% url 'inv_holding_add' %}" class="row g-3" id="invHoldingForm">{% csrf_token %}<input type="hidden" name="section" value="{{ section }}">
       <div class="col-sm-6 col-lg-4"><label class="form-label" for="ihAcc">Account</label>
         <select class="form-select" id="ihAcc" name="account">{% for a in my_accounts %}<option value="{{ a.id }}" data-work="{% if a.kind in work_kinds %}1{% endif %}">{{ a.name }}</option>{% endfor %}</select></div>
@@ -97,7 +96,7 @@
       <div class="col-sm-6 col-lg-3"><label class="form-label" for="ihSym">Symbol <span class="inv-manual-only text-muted small">(optional)</span></label><input class="form-control text-uppercase" id="ihSym" name="symbol" placeholder="e.g. XEQT, VFV, AAPL" autocomplete="off"></div>
       <div class="col-sm-6 col-lg-3 inv-auto-only"><label class="form-label" for="ihEx">Market</label>
         <select class="form-select" id="ihEx" name="exchange">{% for k, label in exchanges %}<option value="{{ k }}">{{ label }}</option>{% endfor %}</select></div>
-      <div class="col-sm-12 col-lg-6"><label class="form-label" for="ihName">Name <span class="text-muted small">(optional)</span></label><input class="form-control" id="ihName" name="name" placeholder="{% if plans %}e.g. Sun Life Balanced Fund{% else %}e.g. iShares All-Equity ETF{% endif %}"></div>
+      <div class="col-sm-12 col-lg-6"><label class="form-label" for="ihName">Name <span class="text-muted small">(optional)</span></label><input class="form-control" id="ihName" name="name" placeholder="e.g. iShares All-Equity ETF, Sun Life Balanced Fund"></div>
       <div class="col-12">
         <span class="form-label d-block">Start from</span>
         <div class="inv-choice" role="radiogroup">
@@ -119,7 +118,7 @@
 {% if holdings_count or total_moved %}
 <div class="mn-kpis">
   <section class="card mn-kpi mn-kpi-hero"><h2>Total value</h2><p class="mn-kpi-value">{{ total_value|floatformat:0|intcomma }}$</p><p class="mn-kpi-note">{{ holdings_count }} holding{{ holdings_count|pluralize }}{% if total_cash %} + {{ total_cash|floatformat:0|intcomma }}$ not invested yet{% endif %}</p></section>
-  <section class="card mn-kpi inv-kpi"><h2>What you paid</h2><p class="mn-kpi-value">{{ total_cost|floatformat:0|intcomma }}$</p><p class="mn-kpi-note">{% if plans %}For what's in your retirement accounts{% else %}For the ETFs and stocks you hold{% endif %}</p></section>
+  <section class="card mn-kpi inv-kpi"><h2>What you paid</h2><p class="mn-kpi-value">{{ total_cost|floatformat:0|intcomma }}$</p><p class="mn-kpi-note">For what's in these accounts</p></section>
   <section class="card mn-kpi inv-kpi"><h2>Gain</h2><p class="mn-kpi-value {% if total_gain >= 0 %}inv-up{% else %}inv-down{% endif %}">{% if total_gain >= 0 %}+{% endif %}{{ total_gain|floatformat:0|intcomma }}$</p><p class="mn-kpi-note {% if total_gain >= 0 %}inv-up{% else %}inv-down{% endif %}">{% if total_pct >= 0 %}+{% endif %}{{ total_pct }}% since you bought</p></section>
   <section class="card mn-kpi inv-kpi"><h2>Money moved in</h2><p class="mn-kpi-value">{{ total_moved|floatformat:0|intcomma }}$</p><p class="mn-kpi-note">Contributions you added</p></section>
 </div>
@@ -133,18 +132,16 @@
 {% elif my_accounts %}
 <section class="card mb-3"><div class="mn-empty">
   <div class="mn-empty-icon" aria-hidden="true"><i class="fa-solid fa-arrow-trend-up"></i></div>
-  {% if plans %}<h2>Add what's in your retirement accounts</h2>
-  <p>ETFs and stocks update automatically. For work-plan funds (Sun Life, Canada Life…), type what each is worth from your statement and update it whenever you check.</p>
-  {% else %}<h2>Add your first ETF or stock</h2>
-  <p>Pick automatic updates with the symbol (like XEQT), or update it yourself.</p>{% endif %}
+  <h2>Add what's in your {{ section_title }} account</h2>
+  <p>ETFs and stocks can update automatically from their symbol (like XEQT). For work-plan funds (Sun Life, Canada Life…), type what each is worth from your statement and update it whenever you check.</p>
 </div></section>
 {% endif %}
 
-{% if plans and not my_accounts %}
+{% if not my_accounts and section != "tfsa" %}
 <section class="card mb-3"><div class="mn-empty">
   <div class="mn-empty-icon" aria-hidden="true"><i class="fa-solid fa-briefcase"></i></div>
-  <h2>No retirement accounts yet</h2>
-  <p>Add your RRSP, group RRSP, RPP or DPSP above, then what's in it.</p>
+  <h2>No {{ section_title }} accounts yet</h2>
+  <p>Add one above ({{ info.sub }}), then what's in it.</p>
 </div></section>
 {% endif %}
 
@@ -202,7 +199,7 @@
     </table>
   </div>
   {% else %}
-  <p class="text-muted small mb-2">{% if plans %}Nothing in this account yet.{% else %}No ETFs or stocks in this account yet.{% endif %}</p>
+  <p class="text-muted small mb-2">Nothing in this account yet.</p>
   {% endif %}
 
   <details class="inv-edit mt-2">

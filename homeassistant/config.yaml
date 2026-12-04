@@ -1,5 +1,5 @@
 name: "MoneyNut"
-version: "1.0.36"
+version: "1.0.37"
 slug: "moneynut"
 description: "Private Django finance tracker"
 url: "https://github.com/mmaged92/MoneyNut"

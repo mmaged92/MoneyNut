@@ -26,11 +26,22 @@ ACCOUNT_KINDS = [
 # Retirement money: locked on Net worth, left out of spending reports, and shown
 # on its own page (Retirement accounts). Everything else is under ETFs & stocks.
 LOCKED_KINDS = {"rrsp", "grsp", "rpp", "dpsp", "dcpp"}
-PLAN_KINDS = LOCKED_KINDS
+# Each type has a tab on the Investments page.
+SECTIONS = {"tfsa": "TFSA", "rrsp": "RRSP", "rpp": "RPP", "dpsp": "DPSP", "non-registered": "Non-registered"}
+SECTION_KINDS = {
+    "tfsa": {"tfsa", "gtfsa"},
+    "rrsp": {"rrsp", "grsp"},
+    "rpp": {"rpp", "dcpp"},
+    "dpsp": {"dpsp"},
+    "non-registered": {"nonreg", "fhsa", "resp", "other"},
+}
+
+
+def section_of(kind):
+    return next((s for s, kinds in SECTION_KINDS.items() if kind in kinds), "non-registered")
 # Work plans (Sun Life, Canada Life…): funds usually have no public price, so
 # new funds in them start as "I'll update it myself".
 WORK_PLAN_KINDS = {"grsp", "rpp", "dpsp", "dcpp"}
-SECTIONS = {"market": "ETFs & stocks", "plans": "Retirement accounts"}
 EXCHANGES = [("TO", "Toronto (TSX)"), ("US", "US (NYSE, Nasdaq)"), ("NE", "Cboe Canada (NEO)"), ("RAW", "Other (full symbol)")]
 
 
@@ -57,7 +68,7 @@ class InvestAccount(models.Model):
 
     @property
     def section(self):
-        return "plans" if self.kind in PLAN_KINDS else "market"
+        return section_of(self.kind)
 
 
 class Holding(models.Model):

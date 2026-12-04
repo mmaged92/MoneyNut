@@ -4,15 +4,13 @@ from datetime import date, timedelta
 
 from django.db.models import Q
 
-from .models import PLAN_KINDS, Contribution, Holding, InvestAccount
+from .models import SECTION_KINDS, Contribution, Holding, InvestAccount
 
 
 def in_section(qs, section=None):
-    """``plans``: work plans (DCPP, DPSP, group RRSP); ``market``: everything else; None: all."""
-    if section == "plans":
-        return qs.filter(kind__in=PLAN_KINDS)
-    if section == "market":
-        return qs.exclude(kind__in=PLAN_KINDS)
+    """Only the accounts on one tab (TFSA, RRSP, RPP, DPSP, Non-registered); None: all."""
+    if section in SECTION_KINDS:
+        return qs.filter(kind__in=SECTION_KINDS[section])
     return qs
 
 
@@ -144,3 +142,19 @@ def chart(scope, today=None, section=None):
         out.append({"label": day.strftime("%b %d, %Y") if day != today else "Today",
                     "value": round(value, 2), "cost": round(cost, 2), "gain": round(value - cost, 2)})
     return out
+
+
+def dashboard_parts(scope):
+    """Dashboard "Accounts balance": bank accounts + TFSA + RRSP (at their investment value).
+    A bank account linked to an investment account counts once, at its investment value."""
+    from accounts.balance import refresh_balances
+    accounts = list(accounts_for(scope))
+    linked = [a.linked_account_id for a in accounts if a.linked_account_id]
+    banks = scope.accounts().filter(account_type__in=["Chequing", "Saving"]).exclude(id__in=linked)
+    bank = float(refresh_balances(banks, Q()))
+    tfsa = sum(account_value(a) for a in accounts if a.section == "tfsa")
+    rrsp = sum(account_value(a) for a in accounts if a.section == "rrsp")
+    return {"banks": round(bank, 2), "tfsa": round(tfsa, 2), "rrsp": round(rrsp, 2),
+            "total": round(bank + tfsa + rrsp, 2),
+            "has_tfsa": any(a.section == "tfsa" for a in accounts),
+            "has_rrsp": any(a.section == "rrsp" for a in accounts)}

@@ -453,9 +453,9 @@ def total_spent_calc(scope,year,month_no):
     return f"{expense:,.2f}{sympol}"
 
 def current_balance_calc_dashboard(scope):
-    total_accounts_balance = update_account_balance(scope)
-    sympol = "$"  
-    return f"{total_accounts_balance:,.2f}{sympol}"
+    """Bank accounts + TFSA + RRSP (see invest.calc.dashboard_parts)."""
+    from invest.calc import dashboard_parts
+    return f"{dashboard_parts(scope)['total']:,.2f}$"
 
 def fixed_fees_remaining_calc(scope,year, month_no):
     d_s = datetime(year,month_no,1)  
@@ -848,8 +848,14 @@ def dashboard_view(request):
         "unusual": scope.transactions().filter(alert_level='warn', alert_cleared=False).count(),
         "prev_month": month_dict[12 if month_no == 1 else month_no - 1],
         "prev_year": today_date.year - 1 if month_no == 1 else today_date.year,
+        "balance_parts": _balance_parts(scope),
     }
     return render(request,"expense/dashboard.html",context)
+
+
+def _balance_parts(scope):
+    from invest.calc import dashboard_parts
+    return dashboard_parts(scope)
 
 @login_required
 def total_spent(request):
