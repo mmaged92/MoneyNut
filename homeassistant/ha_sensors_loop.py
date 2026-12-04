@@ -2,6 +2,7 @@
 - email notifications that are due (unusual charges, over budget, bills tomorrow)
 - MoneyNut sensors for Home Assistant (when enabled)
 - exchange rates and gold price for Net worth (once a night, after 9 PM)
+- ETF and stock prices for Investments (once a day, after 5 PM)
 """
 import os
 import subprocess
@@ -21,6 +22,7 @@ time.sleep(30)  # let the web app finish starting
 while True:
     manage("send_notifications")
     manage("update_prices")
+    manage("update_investments")
     if SENSORS:
         manage("push_ha_sensors", "--username", os.environ.get("HA_SENSORS_USERNAME", ""))
     time.sleep(INTERVAL)

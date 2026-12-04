@@ -44,6 +44,7 @@ urlpatterns = [
     path('saving/', include('saving.urls')),
     path('profile/', include('userprofile.urls')),
     path('networth/', include('networth.urls')),
+    path('investments/', include('invest.urls')),
     
     path('reset_password/', auth_views.PasswordResetView.as_view(template_name="ps_email_send.html"), name="reset_password"),
     path('reset_password_sent/', auth_views.PasswordResetDoneView.as_view(template_name="ps_email_sent.html"),name="password_reset_done"),

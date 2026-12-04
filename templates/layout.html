@@ -73,6 +73,7 @@
           </div>
           <a href="{% url 'insights_view' %}" data-mn-section="insights">Insights</a>
           <a href="{% url 'net_worth' %}" data-mn-section="networth">Net worth</a>
+          <a href="{% url 'investments' %}" data-mn-section="invest">Investments</a>
           <a href="{% url 'add_account' %}" data-mn-section="accounts">Accounts</a>
         </nav>
 
@@ -142,6 +143,7 @@
         <ul class="list-unstyled m-0">
           <li><h3 class="dropdown-header px-2 mt-2">Reports</h3></li>
           <li><a class="dropdown-item" href="{% url 'net_worth' %}"><i class="fa-solid fa-scale-balanced"></i> Net worth</a></li>
+          <li><a class="dropdown-item" href="{% url 'investments' %}"><i class="fa-solid fa-arrow-trend-up"></i> Investments</a></li>
           <li><a class="dropdown-item" href="{% url 'monthly_view' %}"><i class="fa-solid fa-calendar-day"></i> Monthly</a></li>
           <li><a class="dropdown-item" href="{% url 'annual_actual_view' %}"><i class="fa-solid fa-calendar"></i> Yearly</a></li>
           <li><a class="dropdown-item" href="{% url 'annual_target_view' %}"><i class="fa-solid fa-bullseye"></i> Yearly targets</a></li>

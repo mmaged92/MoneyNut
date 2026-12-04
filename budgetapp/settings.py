@@ -64,6 +64,7 @@ INSTALLED_APPS = [
     'saving',
     'userprofile',
     'networth',
+    'invest',
 ]
 
 MIDDLEWARE = [

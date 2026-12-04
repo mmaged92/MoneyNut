@@ -91,7 +91,7 @@ def get_scope(request):
 def locked_account_ids(scope):
     """Retirement accounts (RRSP, DPSP, pension…, or set to "Locked retirement" on Net worth)."""
     from networth.calc import account_group
-    return [a.id for a in scope.accounts().select_related('nw_group') if account_group(a)[1] == 'locked']
+    return [a.id for a in scope.accounts().select_related('nw_group', 'invest_account') if account_group(a)[1] == 'locked']
 
 
 def for_reports(user_or_scope):
