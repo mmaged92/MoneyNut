@@ -171,7 +171,13 @@
     <div class="mn-family-bar" role="status"><i class="fa-solid fa-user-group" aria-hidden="true"></i> Family view: joint accounts and your shared budget</div>
     {% endif %}
     <main class="mn-main" id="mnMain">
-      {% block content %}{% endblock %}
+      {% if request.user.email == "demo@moneynut.invalid" %}
+<div class="alert alert-info py-1 px-3 mb-2 small d-flex justify-content-between align-items-center" role="status">
+  <span><strong>Demo account:</strong> all names and amounts here are made up. Changes are reset when the app restarts.</span>
+  {% if request.GET.demo_blocked %}<span class="text-danger ms-2">That isn't available in the demo.</span>{% endif %}
+</div>
+{% endif %}
+{% block content %}{% endblock %}
     </main>
 
     <footer class="mn-footer">

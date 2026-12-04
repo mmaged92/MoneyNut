@@ -35,6 +35,9 @@ ALLOWED_HOSTS = [
     if host.strip()
 ]
 
+# Demo login filled with sample data (see budgetapp/demo.py). Empty = no demo account.
+DEMO_USERNAME = os.getenv("DEMO_USERNAME", "")
+
 # Sign-up is invitation-only unless this is turned on.
 ALLOW_PUBLIC_REGISTRATION = os.getenv("ALLOW_PUBLIC_REGISTRATION", "false").lower() == "true"
 
@@ -78,6 +81,7 @@ MIDDLEWARE = [
     'django.middleware.clickjacking.XFrameOptionsMiddleware',
     'django_session_timeout.middleware.SessionTimeoutMiddleware',
     "budgetapp.ingress.HomeAssistantIngressMiddleware",
+    "budgetapp.demo.DemoGuardMiddleware",
 ]
 
 ROOT_URLCONF = 'budgetapp.urls'
