@@ -76,7 +76,7 @@
             <div id="mnResult" class="mt-3" hidden></div>
 
             <div class="text-center mt-2">
-                <button type="button" class="btn btn-link btn-sm" onclick="togglePopup()">File mapping (only if your bank's columns aren't recognised)</button>
+                <button type="button" class="btn btn-link btn-sm" onclick="togglePopup()"><i class="fa-solid fa-table-columns me-1"></i>Set a bank's columns by hand</button>
             </div>
         </div>
     </div>
@@ -162,61 +162,62 @@
     </div>
 </div>
 
-<div id="popupOverlay" 
-    class="overlay-container">
-        <div class="popup-box">
-            <div class="row justify-content-md-center" style="padding-bottom: 5px">
-                <label style="text-align: center;">File Mapping</label>
+<div id="popupOverlay" class="overlay-container" role="dialog" aria-modal="true" aria-labelledby="fmTitle">
+    <div class="popup-box mn-fm">
+        <div class="d-flex justify-content-between align-items-start gap-3">
+            <div>
+                <h2 id="fmTitle" class="h5 mb-1">Bank file columns</h2>
+                <p class="small text-muted mb-0">Only needed if MoneyNut doesn't recognise a bank's file. Type the names from the first row of its CSV.</p>
             </div>
-        <div class="form-container" >
-            <div class="row">
-                <div class="col-12">
-                    <select id  = 'account_name_mapping' style="width: 100%;" required> 
-                            <option value=''>--Select Account--</option>
-                            {%for account_name in account_names %}
-                                <option value = "{{account_name.id}}">{{account_name.account_name}}</option>
-                            {% endfor %}
-                    </select>
-                </div>
-            </div>
-            <div class="row">
-                <div class="col-12">
-                    <label>Enter name of Date Column</label>
-                </div>
-            </div>
-            <div class="row">
-                <div class="col-12">
-                    <input id = 'Date_column_name' type='text' style="width: 100%;" required>
-                </div>
-            </div>
-
-            <div class="row">
-                <div class="col-12">
-                    <label>Enter name of Description Column</label>
-                </div>
-            </div>
-            <div class="row">
-                <div class="col-12 ">
-                    <input id = 'Description_column_name' type='text' style="width: 100%;" required>
-                </div>
-            </div>
-             <div class="row">
-                <div class="col-12">
-                    <label>Enter name of Date Amount Column</label>
-                </div>
-             </div>
-             <div class="row">
-                <div class="col-12">
-                    <input id = 'Amount_column_name' type='text'  style="width: 100%;" required>
-                </div>
-             </div>
-
-            <div class="text-center" style="padding-top:10px">
-                <button id='save_btn' type = 'submit' class="btn btn-success">Save</button>
-            </div>
+            <button type="button" class="btn-close" aria-label="Close" onclick="togglePopup()"></button>
         </div>
-        <div class="text-center" style="padding-top:10px" onclick="togglePopup()">
-            <button class="btn btn-danger ">Close</button>
+
+        <div class="mn-fm-body">
+            <label class="form-label" for="account_name_mapping">Account</label>
+            <select id="account_name_mapping" class="form-select">
+                <option value="">Choose an account…</option>
+                {% for account_name in account_names %}
+                    <option value="{{ account_name.id }}">{{ account_name.account_name }}</option>
+                {% endfor %}
+            </select>
+            <div id="fmSaved" class="form-text"></div>
+
+            <div class="mn-fm-grid">
+                <div>
+                    <label class="form-label" for="Date_column_name">Date column</label>
+                    <input id="Date_column_name" class="form-control" type="text" placeholder="e.g. Transaction Date" autocomplete="off">
+                </div>
+                <div>
+                    <label class="form-label" for="Description_column_name">Description column</label>
+                    <input id="Description_column_name" class="form-control" type="text" placeholder="e.g. Description" autocomplete="off">
+                </div>
+            </div>
+
+            <div class="form-check mt-1">
+                <input class="form-check-input" type="checkbox" id="fmSplit">
+                <label class="form-check-label small" for="fmSplit">Money out and money in are separate columns</label>
+            </div>
+
+            <div id="fmOne">
+                <label class="form-label" for="Amount_column_name">Amount column</label>
+                <input id="Amount_column_name" class="form-control" type="text" placeholder="e.g. Amount" autocomplete="off">
+            </div>
+            <div id="fmTwo" class="mn-fm-grid" hidden>
+                <div>
+                    <label class="form-label" for="fmOut">Money out column</label>
+                    <input id="fmOut" class="form-control" type="text" placeholder="e.g. Withdrawals" autocomplete="off">
+                </div>
+                <div>
+                    <label class="form-label" for="fmIn">Money in column</label>
+                    <input id="fmIn" class="form-control" type="text" placeholder="e.g. Deposits" autocomplete="off">
+                </div>
+            </div>
+            <div id="fmMsg" class="small" role="status"></div>
+        </div>
+
+        <div class="d-flex justify-content-end gap-2 mt-3">
+            <button type="button" class="btn btn-outline-secondary" onclick="togglePopup()">Cancel</button>
+            <button type="button" class="btn btn-success" id="save_btn">Save columns</button>
         </div>
     </div>
 </div>

@@ -631,6 +631,15 @@ def refresh_categorization(request):
 
 @login_required
 def file_mapping(request):
+    if request.method == 'GET':
+        account = get_object_or_404(visible_accounts(request.user), id=request.GET.get('account'))
+        m = FileMapping.objects.filter(account_id=account).first()
+        if m is None:
+            return JsonResponse({'mapping': None})
+        out_col, _, in_col = (m.Amount_header_name or '').partition(importer.SPLIT)
+        return JsonResponse({'mapping': {'date': m.Date_header_name, 'description': m.Description_header_name,
+                                         'split': bool(in_col), 'amount': '' if in_col else out_col,
+                                         'out': out_col if in_col else '', 'in': in_col}})
     if request.method == 'POST':
         data = json.loads(request.body)
         Date_column_name = data.get('Date_column_name')
