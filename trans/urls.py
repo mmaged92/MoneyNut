@@ -10,6 +10,9 @@ urlpatterns = [
     path('io_get/',views.IO_get,name="trans_io"),
     path('refresh_categorization/',views.refresh_categorization,name="refresh_categorization"),
     path('file_mapping/',views.file_mapping,name="file_mapping"),
+    path('upload/preview/', views.upload_preview, name="upload_preview"),
+    path('upload/check/', views.upload_check, name="upload_check"),
+    path('upload/confirm/', views.upload_confirm, name="upload_confirm"),
 
     path('descriptionupdate/',views.description_update,name="description_update"),
     path('date_update/',views.date_update,name="date_update"),

@@ -42,3 +42,22 @@ class FileMapping(models.Model):
     
 
     
+
+class UploadRule(models.Model):
+    """Which account a bank file belongs to, remembered from the file name
+    (without dates and numbers) when you pick or change it on upload."""
+    user = models.ForeignKey(User, on_delete=models.CASCADE)
+    key = models.CharField(max_length=200)
+    account = models.ForeignKey(Accounts, on_delete=models.CASCADE)
+
+    class Meta:
+        unique_together = [("user", "key")]
+
+
+class PendingUpload(models.Model):
+    """A dropped file waiting for you to confirm its account. Removed once
+    imported, or after a day."""
+    user = models.ForeignKey(User, on_delete=models.CASCADE)
+    filename = models.CharField(max_length=255)
+    content = models.TextField()
+    created = models.DateTimeField(auto_now_add=True)

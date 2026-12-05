@@ -566,3 +566,25 @@ input, select, textarea { font-family: var(--mn-font); }
 /* Dashboard: Accounts balance breakdown (bank accounts, TFSA, RRSP) */
 .mn-balance-parts li { display: flex; justify-content: space-between; gap: 8px; color: var(--mn-muted); padding: 1px 0; }
 .mn-balance-parts b { color: var(--mn-text); font-weight: 600; }
+
+/* Drop or upload bank statements */
+.mn-drop { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 28px 16px;
+  border: 2px dashed var(--mn-border-strong); border-radius: var(--mn-radius); background: var(--mn-bg);
+  cursor: pointer; text-align: center; transition: border-color .15s, background .15s; }
+.mn-drop:hover, .mn-drop.is-over { border-color: var(--mn-accent); background: var(--mn-accent-soft); }
+.mn-drop-icon { font-size: 28px; color: var(--mn-accent); }
+.mn-drop-title { font-weight: 600; color: var(--mn-text); }
+.mn-drop-sub { font-size: .875rem; color: var(--mn-muted); }
+.mn-upload-table td, .mn-upload-table th { background: transparent; }
+.mn-upload-name { word-break: break-all; }
+@media (max-width: 575.98px) {
+  .mn-upload-table thead { display: none; }
+  .mn-upload-table tr { display: grid; grid-template-columns: 1fr 1fr; gap: 4px 12px; padding: 10px 0;
+    border-bottom: 1px solid var(--mn-border); }
+  .mn-upload-table td { border: 0; padding: 0; text-align: left !important; }
+  .mn-upload-table td:nth-child(1), .mn-upload-table td:nth-child(2) { grid-column: 1 / -1; min-width: 0 !important; }
+  .mn-upload-table td[colspan] { grid-column: 1 / -1; }
+  .mn-upload-table td.text-end:nth-child(3)::before { content: "New: "; font-weight: 400; color: var(--mn-muted); }
+  .mn-upload-table td.text-end:nth-child(4)::before { content: "Already in: "; color: var(--mn-muted); }
+  .mn-upload-name { word-break: normal; overflow-wrap: anywhere; }
+}

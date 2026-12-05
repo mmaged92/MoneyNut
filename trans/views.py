@@ -36,54 +36,11 @@ ios = ['income', 'expense', 'credit card payment', 'refund or cashback', 'transf
 card_types = ['Credit' , 'Debit']
 accounts = ['Chequing', ' Saving', 'Credit']
 
-DATE_FORMATS = ["%m/%d/%Y", "%Y-%m-%d", "%m/%d/%y", "%Y/%m/%d", "%m-%d-%Y",
-                "%b %d, %Y", "%d-%b-%Y", "%d %b %Y", "%B %d, %Y"]
+# Reading files and saving rows lives in importer.py (shared with the drop-or-upload screen).
+from .importer import (DATE_FORMATS, detect_columns, match_keyword, parse_amount, parse_date,  # noqa: F401
+                       ImportError_)
+from . import importer
 
-
-DATE_HEADERS = ("date", "transaction date", "trans date", "posted date", "posting date", "date posted", "transaction_date")
-DESC_HEADERS = ("description", "merchant", "details", "payee", "name", "transaction details", "memo", "transaction description")
-AMOUNT_HEADERS = ("amount", "amount (cad)", "cad", "cad$", "transaction amount", "value", "amount ($)")
-
-
-def detect_columns(headers):
-    """Guess (date, description, amount) columns from a CSV header row, or None."""
-    lookup = {h.strip().lower(): h for h in headers if h}
-    found = []
-    for options in (DATE_HEADERS, DESC_HEADERS, AMOUNT_HEADERS):
-        match = next((lookup[o] for o in options if o in lookup), None)
-        if match is None:
-            return None
-        found.append(match)
-    return tuple(found)
-
-
-def match_keyword(keywords, description):
-    """First keyword whose text appears in the transaction description."""
-    text = (description or "").lower()
-    for kw in keywords:
-        if kw.keyword and kw.keyword.lower() in text:
-            return kw
-    return None
-
-
-def parse_amount(value):
-    """'$1,234.50' -> Decimal('1234.50'), '(12.00)' -> Decimal('-12.00'), '' -> None."""
-    value = (value or "").strip().replace("$", "").replace(",", "").replace(" ", "")
-    if not value:
-        return None
-    if value.startswith("(") and value.endswith(")"):
-        value = "-" + value[1:-1]
-    return Decimal(value).quantize(Decimal('0.01'))
-
-
-def parse_date(value):
-    value = (value or "").strip()
-    for fmt in DATE_FORMATS:
-        try:
-            return datetime.strptime(value, fmt).date()
-        except ValueError:
-            continue
-    raise ValueError(f"Unrecognised date: {value!r}")
 
 @login_required
 def trans_add(request):
@@ -109,124 +66,24 @@ def trans_add(request):
 
             if not file_path or not account_name or not card_type:
                 return redirect("trans_page")
-
-            try:
-                rows = list(csv.DictReader(file_path.read().decode('utf-8-sig').splitlines()))
-            except UnicodeDecodeError:
-                return redirect('/trans/?file_upload_fail=1')
-
             account_id = _pick_account(user, account_name)
             if account_id is None:
                 return redirect("trans_page")
-            file_mapping = FileMapping.objects.filter(account_id=account_id).first()
-            if file_mapping is None:
-                # Most bank exports name their columns; set the mapping up automatically when we can.
-                detected = detect_columns(rows[0].keys()) if rows else None
-                if detected is None:
-                    return redirect('/trans/?mapping_required=1')
-                file_mapping = FileMapping.objects.create(account_id=account_id, Date_header_name=detected[0],
-                                                          Description_header_name=detected[1],
-                                                          Amount_header_name=detected[2])
-            Date_column_name = file_mapping.Date_header_name
-            Description_column_name = file_mapping.Description_header_name
-            Amount_column_name = file_mapping.Amount_header_name
-
-            if rows and not all(c in rows[0] for c in (Date_column_name, Description_column_name, Amount_column_name)):
-                return redirect('/trans/?check_mapping=1')
-
-            def cats(sub_name, main_name):
-                return (categories_table.objects.get(user_id=user, categories_name=sub_name),
-                        main_category.objects.get(user_id=user, category_name=main_name))
-
-            def is_card_payment(text):
-                return 'thank you' in text or 'payment' in text
-
             try:
-                # Parse everything first so a bad row stops the import before anything is saved.
-                parsed = []
-                for row in rows:
-                    amount = parse_amount(row[Amount_column_name])
-                    if amount is None:
-                        continue  # blank amount (e.g. pending hold): nothing to record
-                    parsed.append((row[Description_column_name], parse_date(row[Date_column_name]), amount))
-
-                # Some credit-card exports show purchases as negative and payments as positive.
-                amount_inversed = card_type == 'Credit' and any(
-                    amount > 0 and is_card_payment(desc.lower()) for desc, _, amount in parsed)
-
-                keywords = list(categorization.objects.filter(user_id=user).select_related('category_id__main_category_id'))
-                unassigned = cats('unassigned', 'unassigned')
-                model, names = build_model(user)
-                categories_by_id = {c.id: c for c in categories_table.objects.filter(user_id=user).select_related('main_category_id')}
-                imported = auto_count = 0
-                history = alerts.History(trans.objects.filter(user_id=user, IO='expense')
-                                         .values_list('description', 'amount'))
-
-                with db_transaction.atomic():
-                    for description, date, amount in parsed:
-                        text = description.lower()
-                        match = match_keyword(keywords, description)
-                        if match and match.category_id:
-                            category, category_main = match.category_id, match.category_id.main_category_id
-                            source = 'keyword'
-                        else:
-                            category, category_main = unassigned
-                            source = 'manual'
-
-                        if card_type == 'Credit' and is_card_payment(text):
-                            category, category_main = cats('credit card payment', 'credit card payment')
-                            IO = 'credit card payment'
-                        elif card_type == 'Credit' and amount < 0 and not amount_inversed:
-                            category, category_main = cats('refund or cashback', 'cashback')
-                            IO = 'income'
-                        elif card_type == 'Credit' and amount > 0 and not amount_inversed:
-                            IO = 'expense'
-                        elif card_type == 'Credit' and amount > 0 and amount_inversed:
-                            category, category_main = cats('refund or cashback', 'cashback')
-                            IO = 'income'
-                        elif card_type == 'Credit' and amount < 0 and amount_inversed:
-                            IO = 'expense'
-                        elif card_type == 'Debit' and ('visa' in text or 'mastercard' in text or 'neo' in text):
-                            IO = 'expense'
-                            category, category_main = cats('credit card payment', 'credit card payment')
-                        elif card_type == 'Debit' and amount < 0 and 'e-transfer' in text:
-                            IO = 'expense'
-                            category, category_main = unassigned
-                        elif card_type == 'Debit' and amount > 0 and 'e-transfer' in text:
-                            IO = 'income'
-                            category, category_main = cats('income', 'income')
-                        elif card_type == 'Debit' and amount < 0 and 'transfer' in text:
-                            IO = 'transfer-out'
-                            category, category_main = cats('transfer', 'transfer')
-                        elif card_type == 'Debit' and amount > 0 and 'transfer' in text:
-                            IO = 'transfer-in'
-                            category, category_main = cats('transfer', 'transfer')
-                        elif card_type == 'Debit' and amount < 0:
-                            IO = 'expense'
-                        else:
-                            IO = 'income'
-                            category, category_main = cats('income', 'income')
-
-                        # Skip rows already imported (same file uploaded twice, overlapping statements).
-                        # Matched on what the bank sent, so a category changed since then doesn't create a copy.
-                        # Checked across everyone, so both people uploading a joint account is fine.
-                        if trans.objects.filter(description=description, date=date,
-                                                amount=abs(amount), Accounts_id=account_id).exists():
-                            continue
-                        if category != unassigned[0] and source != 'keyword':
-                            source = 'rule'
-                        t = trans(user_id=user, description=description, date=date, amount=abs(amount),
-                                  category_id=category, main_category_id=category_main, IO=IO,
-                                  Accounts_id=account_id, family_id=family_id, category_source=source)
-                        if IO == 'expense' and category == unassigned[0]:
-                            auto_count += apply_prediction(t, model, names, categories_by_id)
-                        if IO == 'expense':
-                            level, reason = alerts.assess(description, abs(amount), history,
-                                                          t.category_id.categories_name if t.category_id else "")
-                            t.alert_level, t.alert_reason = level, reason[:255]
-                            history.add(description, abs(amount))
-                        t.save()
-                        imported += 1
+                rows = importer.read_rows(importer.decode(file_path.read()))
+                if not FileMapping.objects.filter(account_id=account_id).exists():
+                    # Most bank exports name their columns; set the mapping up automatically when we can.
+                    if (importer.detect_columns(rows[0].keys()) if rows else None) is None and not importer.detect_headerless(rows):
+                        return redirect('/trans/?mapping_required=1')
+                cols, mapping = importer.columns_for(account_id, rows)
+            except ImportError_:
+                if FileMapping.objects.filter(account_id=account_id).exists():
+                    return redirect('/trans/?check_mapping=1')
+                return redirect('/trans/?file_upload_fail=1')
+            try:
+                parsed = importer.parse_rows(rows, cols, card_type)
+                importer.save_mapping(account_id, cols, mapping)
+                imported, auto_count = importer.save_rows(user, account_id, parsed, card_type)
                 return redirect(f'/trans/?file_upload_success=1&imported={imported}&auto={auto_count}')
             except Exception:
                 logger.exception("CSV import failed for user %s", user.pk)
@@ -797,3 +654,102 @@ def file_mapping(request):
             
         return JsonResponse({'status': 'added'})
     return JsonResponse({'error': 'Invalid method'}, status=405)
+
+# ---------- Drop or upload: several files, account matched, you confirm ----------
+
+UPLOAD_MAX_BYTES = 5 * 1024 * 1024
+
+
+def _upload_counts(account, text):
+    """What importing this file into this account would do."""
+    if account is None:
+        return {"rows": None, "new": None, "dup": None, "error": ""}
+    try:
+        parsed, _, _ = importer.load(account, text)
+    except ImportError_ as e:
+        return {"rows": None, "new": None, "dup": None, "error": str(e)}
+    dup = importer.already_in(account, parsed)
+    return {"rows": len(parsed), "new": len(parsed) - dup, "dup": dup, "error": ""}
+
+
+@login_required
+def upload_preview(request):
+    """Read the dropped files and say which account each one is for. Nothing is saved yet."""
+    if request.method != "POST":
+        return JsonResponse({"error": "Invalid method"}, status=405)
+    user = request.user
+    from django.utils import timezone
+    from .models import PendingUpload
+    PendingUpload.objects.filter(user=user, created__lt=timezone.now() - timedelta(days=1)).delete()
+    accounts = list(visible_accounts(user).select_related("Bank").order_by("account_name"))
+    files = []
+    for f in request.FILES.getlist("files")[:20]:
+        item = {"id": None, "name": f.name, "account_id": None, "why": ""}
+        if f.size > UPLOAD_MAX_BYTES:
+            item.update(error="This file is over 5 MB. Bank statements are much smaller; is it the right file?")
+            files.append(item)
+            continue
+        try:
+            text = importer.decode(f.read())
+        except ImportError_ as e:
+            item.update(error=str(e))
+            files.append(item)
+            continue
+        pending = PendingUpload.objects.create(user=user, filename=f.name[:255], content=text)
+        account, why = importer.guess_account(user, accounts, f.name, text)
+        item.update(id=pending.id, account_id=account.id if account else None, why=why)
+        item.update(_upload_counts(account, text))
+        files.append(item)
+    return JsonResponse({"files": files,
+                         "accounts": [{"id": a.id, "name": a.account_name or "(no name)"} for a in accounts]})
+
+
+@login_required
+def upload_check(request):
+    """Counts for a file after you pick a different account."""
+    if request.method != "POST":
+        return JsonResponse({"error": "Invalid method"}, status=405)
+    from .models import PendingUpload
+    data = json.loads(request.body or "{}")
+    pending = get_object_or_404(PendingUpload, user=request.user, id=data.get("id"))
+    account = visible_accounts(request.user).filter(id=data.get("account_id")).first()
+    return JsonResponse(_upload_counts(account, pending.content))
+
+
+@login_required
+def upload_confirm(request):
+    """Import the confirmed files into the accounts you chose."""
+    if request.method != "POST":
+        return JsonResponse({"error": "Invalid method"}, status=405)
+    from .models import PendingUpload
+    user = request.user
+    data = json.loads(request.body or "{}")
+    results, imported_total, auto_total = [], 0, 0
+    for item in data.get("files", []):
+        pending = PendingUpload.objects.filter(user=user, id=item.get("id")).first()
+        if pending is None:
+            results.append({"id": item.get("id"), "error": "This file expired. Drop it again."})
+            continue
+        account = visible_accounts(user).filter(id=item.get("account_id")).first()
+        if account is None:
+            results.append({"id": pending.id, "name": pending.filename, "error": "Pick an account."})
+            continue
+        try:
+            parsed, cols, mapping = importer.load(account, pending.content)
+            importer.save_mapping(account, cols, mapping)
+            imported, auto = importer.save_rows(user, account, parsed)
+        except ImportError_ as e:
+            results.append({"id": pending.id, "name": pending.filename, "error": str(e)})
+            continue
+        except Exception:
+            logger.exception("Upload import failed for user %s", user.pk)
+            results.append({"id": pending.id, "name": pending.filename, "error": "Import failed. Nothing was saved from this file."})
+            continue
+        if item.get("remember"):
+            importer.remember(user, pending.filename, account)
+        results.append({"id": pending.id, "name": pending.filename, "account": account.account_name,
+                        "imported": imported, "auto": auto, "error": ""})
+        imported_total += imported
+        auto_total += auto
+        pending.delete()
+    return JsonResponse({"results": results, "imported": imported_total, "auto": auto_total})
