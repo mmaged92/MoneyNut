@@ -35,6 +35,10 @@ class ImportError_(ValueError):
     """A problem with the file the person can fix; the message is shown to them."""
 
 
+class ColumnsUnknown(ImportError_):
+    """MoneyNut can't tell which columns are which: ask the person to pick them."""
+
+
 # ---------- reading ----------
 
 def parse_amount(value):
@@ -140,9 +144,43 @@ def columns_for(account, rows):
             return cols, mapping
     cols = (detect_columns(rows[0].keys()) if rows else None) or detect_headerless(rows)
     if cols is None:
-        raise ImportError_("MoneyNut can't tell which columns are the date, description and amount. "
-                           "Set them once with File mapping.")
+        raise ColumnsUnknown("MoneyNut didn't recognise this file's columns. Pick them below; "
+                             "it remembers them for this account.")
     return cols, None
+
+
+def column_info(rows):
+    """[{name, label, example}] for the column picker."""
+    if not rows:
+        return []
+    out = []
+    for i, name in enumerate(rows[0].keys()):
+        if name is None:
+            continue
+        example = next(((r.get(name) or "").strip() for r in rows[:10] if (r.get(name) or "").strip()), "")
+        label = f"Column {i + 1}" if name == f"col{i + 1}" else name
+        out.append({"name": name, "label": label, "example": example[:40]})
+    return out
+
+
+def mapping_from(choice, rows):
+    """Columns the person picked -> (date, description, amount). Raises ImportError_."""
+    names = set(rows[0].keys()) if rows else set()
+    date_col, desc_col = choice.get("date"), choice.get("description")
+    if choice.get("split"):
+        out_col, in_col = choice.get("out"), choice.get("in")
+        if not (out_col and in_col) or out_col == in_col:
+            raise ImportError_("Pick the money out and money in columns.")
+        amount = out_col + SPLIT + in_col
+        used = [date_col, desc_col, out_col, in_col]
+    else:
+        amount = choice.get("amount")
+        used = [date_col, desc_col, amount]
+    if not all(used) or len(set(used)) != len(used):
+        raise ImportError_("Pick a different column for each box.")
+    if not set(used) <= names:
+        raise ImportError_("Those columns aren't in this file.")
+    return date_col, desc_col, amount
 
 
 def save_mapping(account, cols, existing):

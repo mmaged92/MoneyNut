@@ -588,3 +588,8 @@ input, select, textarea { font-family: var(--mn-font); }
   .mn-upload-table td.text-end:nth-child(4)::before { content: "Already in: "; color: var(--mn-muted); }
   .mn-upload-name { word-break: normal; overflow-wrap: anywhere; }
 }
+.mn-map { background: var(--mn-bg); border: 1px solid var(--mn-border); border-radius: var(--mn-radius-sm); padding: 10px 12px; }
+.mn-map-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 8px; }
+.mn-map-field { display: flex; flex-direction: column; gap: 2px; font-size: .8rem; color: var(--mn-muted); margin: 0; }
+.mn-upload-table tr.mn-map-row td { border-top: 0; }
+@media (max-width: 575.98px) { .mn-upload-table tr.mn-map-row { display: block; border-bottom: 1px solid var(--mn-border); } }

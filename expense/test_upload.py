@@ -9,7 +9,7 @@ from django.test import TestCase, override_settings
 from accounts.models import Accounts, Bank
 from expense.test_review import TEST_STORAGES, register
 from trans import importer
-from trans.models import PendingUpload, UploadRule, trans
+from trans.models import FileMapping, PendingUpload, UploadRule, trans
 
 CSV = b"Date,Description,Amount\n11/01/2026,GROCERY STORE,-40.00\n11/03/2026,PHARMACY,-12.00\n"
 
@@ -111,3 +111,34 @@ class UploadTests(TestCase):
         out = self.confirm([{"id": files[0]["id"], "account_id": theirs.id}])
         self.assertEqual(out["imported"], 0)
         self.assertFalse(trans.objects.exists())
+
+    # ---------- columns MoneyNut doesn't recognise: you pick them ----------
+    ODD = b"When,Shop,Spent,Paid in\n11/01/2026,BAKERY,7.50,\n11/02/2026,REFUND,,3.00\n"
+
+    def test_unknown_columns_ask_to_pick(self):
+        f = self.preview(("Joint Chequing.csv", self.ODD))[0]
+        self.assertTrue(f["need_mapping"])
+        self.assertEqual([c["name"] for c in f["columns"]], ["When", "Shop", "Spent", "Paid in"])
+        self.assertEqual(f["columns"][0]["example"], "11/01/2026")
+
+    def test_picked_columns_are_saved_for_the_account(self):
+        f = self.preview(("Joint Chequing.csv", self.ODD))[0]
+        r = self.client.post("/trans/upload/map/", json.dumps({
+            "id": f["id"], "account_id": self.chq.id,
+            "mapping": {"date": "When", "description": "Shop", "split": True, "out": "Spent", "in": "Paid in"}}),
+            content_type="application/json").json()
+        self.assertEqual((r["new"], r["need_mapping"], r["error"]), (2, False, ""))
+        self.confirm([{"id": f["id"], "account_id": self.chq.id}])
+        self.assertEqual(trans.objects.get(description="BAKERY").IO, "expense")
+        # Next file from this account is recognised straight away.
+        again = self.preview(("Joint Chequing.csv", self.ODD))[0]
+        self.assertEqual((again["need_mapping"], again["dup"]), (False, 2))
+
+    def test_wrong_columns_are_refused(self):
+        f = self.preview(("Joint Chequing.csv", self.ODD))[0]
+        r = self.client.post("/trans/upload/map/", json.dumps({
+            "id": f["id"], "account_id": self.chq.id,
+            "mapping": {"date": "Shop", "description": "When", "amount": "Spent"}}),
+            content_type="application/json").json()
+        self.assertIn("don't work", r["map_error"])
+        self.assertFalse(FileMapping.objects.filter(account_id=self.chq).exists())

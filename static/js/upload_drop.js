@@ -42,10 +42,32 @@
     }
   }
 
-  function counts(f) {
-    if (f.error) return '<td colspan="2" class="text-danger small">' + esc(f.error) + '</td>';
+  function counts(f, i) {
+    const cols = f.columns && f.columns.length && !f.need_mapping && f.account_id
+      ? ' <button type="button" class="btn btn-link btn-sm p-0 ms-1" data-showmap="' + i + '">Columns</button>' : '';
+    if (f.need_mapping) return '<td colspan="2" class="small" style="color:var(--mn-warn-text)">Pick the columns below</td>';
+    if (f.error) return '<td colspan="2" class="text-danger small">' + esc(f.error) + cols + '</td>';
     if (f.new == null) return '<td colspan="2" class="text-muted small">Pick the account</td>';
-    return '<td class="text-end fw-semibold">' + f.new + '</td><td class="text-end text-muted">' + f.dup + '</td>';
+    return '<td class="text-end fw-semibold">' + f.new + '</td><td class="text-end text-muted">' + f.dup + cols + '</td>';
+  }
+
+  // Column picker: shown when MoneyNut doesn't recognise the file, or when you tap "Columns".
+  function mapRow(f, i) {
+    if (!(f.need_mapping || f.showMap) || !f.columns || !f.columns.length) return '';
+    const d = f.draft || (f.draft = Object.assign({ split: false }, f.mapping || {}));
+    const pick = (field, label) => '<label class="mn-map-field"><span>' + label + '</span><select class="form-select form-select-sm" data-map="' + i + '" data-field="' + field + '">' +
+      '<option value="">Choose…</option>' + f.columns.map((c) => '<option value="' + esc(c.name) + '"' + (d[field] === c.name ? ' selected' : '') + '>' +
+      esc(c.label) + (c.example ? ' · e.g. ' + esc(c.example) : '') + '</option>').join('') + '</select></label>';
+    const amounts = d.split ? pick('out', 'Money out') + pick('in', 'Money in') : pick('amount', 'Amount');
+    return '<tr class="mn-map-row"><td colspan="4"><div class="mn-map">' +
+      '<div class="small fw-semibold mb-1">Which column is which?' + (f.account_id ? '' : ' <span class="text-muted fw-normal">(pick the account first)</span>') + '</div>' +
+      '<div class="mn-map-grid">' + pick('date', 'Date') + pick('description', 'Description') + amounts + '</div>' +
+      '<div class="form-check form-check-inline small mt-1"><input class="form-check-input" type="checkbox" id="mnSplit' + i + '" data-map="' + i + '" data-field="split"' + (d.split ? ' checked' : '') + '>' +
+      '<label class="form-check-label" for="mnSplit' + i + '">Money out and money in are in separate columns</label></div>' +
+      (f.map_error ? '<div class="text-danger small mt-1">' + esc(f.map_error) + '</div>' : '') +
+      '<div class="mt-2 d-flex gap-2"><button type="button" class="btn btn-success btn-sm" data-savemap="' + i + '"' + (f.account_id ? '' : ' disabled') + '>Use these columns</button>' +
+      (f.need_mapping ? '' : '<button type="button" class="btn btn-outline-secondary btn-sm" data-hidemap="' + i + '">Close</button>') + '</div>' +
+      '</div></td></tr>';
   }
 
   function render() {
@@ -58,22 +80,30 @@
       const picker = f.id == null ? '' : '<select class="form-select form-select-sm" data-i="' + i + '"' + (f.account_id ? '' : ' style="border-color:var(--mn-warn-text)"') + '>' + options + '</select>' + why;
       return '<tr><td class="mn-upload-name"><i class="fa-regular fa-file-lines me-1"></i>' + esc(f.name) +
         ' <button type="button" class="btn btn-link btn-sm p-0 ms-1 text-muted" data-remove="' + i + '" aria-label="Remove">✕</button></td>' +
-        '<td style="min-width:12rem">' + picker + '</td>' + counts(f) + '</tr>';
+        '<td style="min-width:12rem">' + picker + '</td>' + counts(f, i) + '</tr>' + mapRow(f, i);
     }).join('');
-    const ready = files.filter((f) => f.id != null && !f.error && f.account_id);
-    const waiting = files.some((f) => f.id != null && !f.error && !f.account_id);
+    const ready = files.filter((f) => f.id != null && !f.error && !f.need_mapping && f.account_id);
+    const waiting = files.some((f) => f.id != null && (f.need_mapping || (!f.error && !f.account_id)));
     go.disabled = !ready.length || waiting;
     const n = ready.reduce((s, f) => s + (f.new || 0), 0);
-    go.textContent = waiting ? 'Pick an account for every file' : 'Confirm · add ' + n + ' transaction' + (n === 1 ? '' : 's');
+    go.textContent = waiting ? 'Pick the account and columns for every file' : 'Confirm · add ' + n + ' transaction' + (n === 1 ? '' : 's');
   }
 
   rowsEl.addEventListener('change', async (e) => {
+    if (e.target.dataset.map != null) {
+      const f = files[e.target.dataset.map];
+      f.draft[e.target.dataset.field] = e.target.type === 'checkbox' ? e.target.checked : e.target.value;
+      if (e.target.type === 'checkbox') render();
+      return;
+    }
     const i = e.target.dataset.i;
     if (i == null) return;
     const f = files[i];
     f.account_id = e.target.value ? Number(e.target.value) : null;
     f.new = f.dup = null;
     f.error = '';
+    f.draft = null;
+    f.map_error = '';
     render();
     if (!f.account_id) return;
     const r = await fetch(url('/trans/upload/check/'), {
@@ -85,11 +115,30 @@
     render();
   });
 
-  rowsEl.addEventListener('click', (e) => {
-    const i = e.target.dataset.remove;
-    if (i == null) return;
-    files.splice(Number(i), 1);
-    render();
+  rowsEl.addEventListener('click', async (e) => {
+    const ds = e.target.dataset;
+    if (ds.remove != null) {
+      files.splice(Number(ds.remove), 1);
+      render();
+    } else if (ds.showmap != null) {
+      files[ds.showmap].showMap = true;
+      render();
+    } else if (ds.hidemap != null) {
+      Object.assign(files[ds.hidemap], { showMap: false, draft: null, map_error: '' });
+      render();
+    } else if (ds.savemap != null) {
+      const f = files[ds.savemap];
+      e.target.disabled = true;
+      const r = await fetch(url('/trans/upload/map/'), {
+        method: 'POST',
+        headers: { 'X-CSRFToken': csrf(), 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id: f.id, account_id: f.account_id, mapping: f.draft }),
+      });
+      const data = r.ok ? await r.json() : { map_error: 'Something went wrong. Try again.' };
+      if (data.map_error) f.map_error = data.map_error;
+      else Object.assign(f, data, { showMap: false, draft: null, map_error: '' });
+      render();
+    }
   });
 
   document.getElementById('mnCancel').addEventListener('click', () => {

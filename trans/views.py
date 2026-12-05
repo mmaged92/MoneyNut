@@ -661,15 +661,57 @@ UPLOAD_MAX_BYTES = 5 * 1024 * 1024
 
 
 def _upload_counts(account, text):
-    """What importing this file into this account would do."""
-    if account is None:
-        return {"rows": None, "new": None, "dup": None, "error": ""}
+    """What importing this file into this account would do, plus its columns
+    so they can be picked by hand when MoneyNut doesn't recognise them."""
+    out = {"rows": None, "new": None, "dup": None, "error": "", "need_mapping": False,
+           "columns": [], "mapping": None}
     try:
-        parsed, _, _ = importer.load(account, text)
+        rows = importer.read_rows(text)
     except ImportError_ as e:
-        return {"rows": None, "new": None, "dup": None, "error": str(e)}
+        return {**out, "error": str(e)}
+    out["columns"] = importer.column_info(rows)
+    if account is None:
+        known = (importer.detect_columns(rows[0].keys()) if rows else None) or importer.detect_headerless(rows)
+        return {**out, "need_mapping": known is None}
+    try:
+        cols, _ = importer.columns_for(account, rows)
+        out["mapping"] = _mapping_json(cols)
+        parsed = importer.parse_rows(rows, cols, importer.card_type(account))
+    except importer.ColumnsUnknown as e:
+        return {**out, "error": str(e), "need_mapping": True}
+    except ImportError_ as e:
+        return {**out, "error": str(e)}
     dup = importer.already_in(account, parsed)
-    return {"rows": len(parsed), "new": len(parsed) - dup, "dup": dup, "error": ""}
+    return {**out, "rows": len(parsed), "new": len(parsed) - dup, "dup": dup}
+
+
+def _mapping_json(cols):
+    date_col, desc_col, amount = cols
+    if importer.SPLIT in amount:
+        out_col, in_col = amount.split(importer.SPLIT)
+        return {"date": date_col, "description": desc_col, "split": True, "out": out_col, "in": in_col}
+    return {"date": date_col, "description": desc_col, "split": False, "amount": amount}
+
+
+@login_required
+def upload_map(request):
+    """Save the columns you picked for a file's account, then recount."""
+    if request.method != "POST":
+        return JsonResponse({"error": "Invalid method"}, status=405)
+    from .models import PendingUpload
+    data = json.loads(request.body or "{}")
+    pending = get_object_or_404(PendingUpload, user=request.user, id=data.get("id"))
+    account = visible_accounts(request.user).filter(id=data.get("account_id")).first()
+    if account is None:
+        return JsonResponse({"map_error": "Pick the account first."})
+    try:
+        rows = importer.read_rows(pending.content)
+        cols = importer.mapping_from(data.get("mapping") or {}, rows)
+        importer.parse_rows(rows, cols, importer.card_type(account))
+    except ImportError_ as e:
+        return JsonResponse({"map_error": f"Those columns don't work: {e}"})
+    importer.save_mapping(account, cols, FileMapping.objects.filter(account_id=account).first())
+    return JsonResponse(_upload_counts(account, pending.content))
 
 
 @login_required
