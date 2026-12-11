@@ -1,0 +1,25 @@
+{# Debt form fields, shared by "Add a debt" and each debt's edit form. p = id prefix, d = the debt (or nothing). #}
+<div class="col-sm-6 col-lg-4"><label class="form-label" for="{{ p }}Name">Name</label><input class="form-control" id="{{ p }}Name" name="name" placeholder="e.g. Mortgage" value="{{ d.name|default:'' }}" {% if not d %}required{% endif %}></div>
+<div class="col-sm-6 col-lg-3"><label class="form-label" for="{{ p }}Kind">Type</label>
+  <select class="form-select" id="{{ p }}Kind" name="kind">{% for k, label in debt_kinds %}<option value="{{ k }}" {% if d.kind == k %}selected{% endif %}>{{ label }}</option>{% endfor %}</select></div>
+<div class="col-12">
+  <span class="form-label d-block mb-1">How should MoneyNut keep the balance up to date?</span>
+  <div class="form-check form-check-inline"><input class="form-check-input" type="radio" name="method" value="terms" id="{{ p }}MT" data-debt-method {% if not d or d.uses_terms %}checked{% endif %}><label class="form-check-label" for="{{ p }}MT">Follow the loan's payment schedule <span class="text-muted small">(best for a mortgage or car loan)</span></label></div>
+  <div class="form-check form-check-inline"><input class="form-check-input" type="radio" name="method" value="category" id="{{ p }}MC" data-debt-method {% if d and not d.uses_terms %}checked{% endif %}><label class="form-check-label" for="{{ p }}MC">Subtract payments it finds in a category</label></div>
+</div>
+
+<div class="col-sm-6 col-lg-3"><label class="form-label" for="{{ p }}Bal">Outstanding balance ($)</label><input class="form-control" id="{{ p }}Bal" name="balance" inputmode="decimal" value="{{ d.balance|default_if_none:''|stringformat:'s' }}" {% if not d %}required{% endif %}></div>
+<div class="col-sm-6 col-lg-3"><label class="form-label" for="{{ p }}AsOf"><span data-for="terms">Last payment date</span><span data-for="category">Balance on date</span></label><input class="form-control" id="{{ p }}AsOf" type="date" name="as_of" value="{% if d %}{{ d.as_of|date:'Y-m-d' }}{% else %}{{ today|date:'Y-m-d' }}{% endif %}"></div>
+<div class="col-sm-6 col-lg-2"><label class="form-label" for="{{ p }}Rate">Interest rate %</label><input class="form-control" id="{{ p }}Rate" name="rate" inputmode="decimal" placeholder="4.5" value="{{ d.annual_rate|default_if_none:'' }}"></div>
+
+<div class="col-sm-6 col-lg-2" data-for="terms"><label class="form-label" for="{{ p }}RT">Rate type</label>
+  <select class="form-select" id="{{ p }}RT" name="rate_type">{% for k, label in rate_types %}<option value="{{ k }}" {% if d.rate_type == k %}selected{% endif %}>{{ label }}</option>{% endfor %}</select></div>
+<div class="col-sm-6 col-lg-3" data-for="terms"><label class="form-label" for="{{ p }}Pay">Regular payment ($)</label><input class="form-control" id="{{ p }}Pay" name="payment" inputmode="decimal" placeholder="principal + interest" value="{{ d.payment|default_if_none:'' }}"></div>
+<div class="col-sm-6 col-lg-3" data-for="terms"><label class="form-label" for="{{ p }}Freq">Payment frequency</label>
+  <select class="form-select" id="{{ p }}Freq" name="frequency">{% for k, label in frequencies %}<option value="{{ k }}" {% if d.frequency == k %}selected{% endif %}>{{ label }}</option>{% endfor %}</select></div>
+<div class="col-sm-6 col-lg-3" data-for="terms"><label class="form-label" for="{{ p }}Term">Term ends <span class="text-muted small">(renewal)</span></label><input class="form-control" id="{{ p }}Term" type="date" name="term_ends" value="{{ d.term_ends|date:'Y-m-d' }}"></div>
+<div class="col-sm-6 col-lg-3" data-for="terms"><label class="form-label" for="{{ p }}Orig">Original loan ($) <span class="text-muted small">optional</span></label><input class="form-control" id="{{ p }}Orig" name="original" inputmode="decimal" value="{{ d.original_balance|default_if_none:'' }}"></div>
+<div class="col-12 small text-muted" data-for="terms">Copy these from your bank's loan page. "Outstanding balance" is the balance right after your last payment. When the rate, payment or loan changes (renewal or a new loan), update them here.</div>
+
+<div class="col-sm-12 col-lg-4" data-for="category"><label class="form-label" for="{{ p }}Cat">Payments category</label>
+  <select class="form-select" id="{{ p }}Cat" name="category"><option value="">None</option>{% for c in categories %}<option value="{{ c }}" {% if c == d.payment_category %}selected{% endif %}>{{ c }}</option>{% endfor %}</select></div>

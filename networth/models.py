@@ -42,6 +42,9 @@ DEFAULT_TIER = {"cash": "liquid", "stocks": "easy", "etf": "easy", "tfsa": "easy
                 "house": "hard", "property": "hard", "car": "moderate", "retirement": "locked", "other": "moderate"}
 
 DEBT_KINDS = [("mortgage", "Mortgage"), ("car_loan", "Car loan"), ("loan", "Other loan")]
+FREQUENCIES = [("monthly", "Monthly"), ("semi_monthly", "Twice a month"), ("biweekly", "Every 2 weeks"),
+               ("weekly", "Weekly")]
+RATE_TYPES = [("variable", "Variable"), ("fixed", "Fixed")]
 
 
 class Asset(models.Model):
@@ -81,10 +84,22 @@ class Debt(models.Model):
     as_of = models.DateField()
     annual_rate = models.DecimalField(max_digits=6, decimal_places=3, null=True, blank=True)
     payment_category = models.CharField(max_length=120, blank=True, default="")
+    # Loan terms (as on the bank's page). With a regular payment set, the balance
+    # follows the payment schedule from ``as_of`` (the last payment date) instead
+    # of the payments found in a category.
+    payment = models.DecimalField(max_digits=12, decimal_places=2, null=True, blank=True)
+    frequency = models.CharField(max_length=20, choices=FREQUENCIES, default="monthly")
+    rate_type = models.CharField(max_length=10, choices=RATE_TYPES, default="variable")
+    term_ends = models.DateField(null=True, blank=True)  # maturity / renewal date
+    original_balance = models.DecimalField(max_digits=14, decimal_places=2, null=True, blank=True)
     created = models.DateTimeField(auto_now_add=True)
 
     def __str__(self):
         return self.name
+
+    @property
+    def uses_terms(self):
+        return bool(self.payment)
 
 
 class AccountGroup(models.Model):

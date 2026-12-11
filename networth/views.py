@@ -8,8 +8,8 @@ from budgetapp.scope import family_for_request, get_scope
 
 from . import calc
 from . import prices
-from .models import (CURRENCIES, DEBT_KINDS, DEFAULT_TIER, KARATS, KINDS, TIERS, TIER_NOTES, UNITS,
-                     AccountGroup, Asset, AssetValue, Debt)
+from .models import (CURRENCIES, DEBT_KINDS, DEFAULT_TIER, FREQUENCIES, KARATS, KINDS, RATE_TYPES, TIERS,
+                     TIER_NOTES, UNITS, AccountGroup, Asset, AssetValue, Debt)
 
 KIND_ICON = {"cash": "fa-money-bill-wave", "stocks": "fa-arrow-trend-up", "etf": "fa-chart-simple",
              "tfsa": "fa-piggy-bank", "gold": "fa-gem", "house": "fa-house", "property": "fa-building",
@@ -53,7 +53,7 @@ def net_worth(request):
         **s,
         "history": calc.history(scope),
         "tier_pct": tier_pct,
-        "kinds": KINDS, "tiers_choices": TIERS, "debt_kinds": DEBT_KINDS, "default_tier": DEFAULT_TIER,
+        "kinds": KINDS, "tiers_choices": TIERS, "debt_kinds": DEBT_KINDS, "frequencies": FREQUENCIES, "rate_types": RATE_TYPES, "default_tier": DEFAULT_TIER,
         "categories": sorted(scope.categories().values_list("categories_name", flat=True)),
         "my_assets": calc.assets_for(scope).order_by("name"),
         "my_debts": calc.debts_for(scope).order_by("name"),
@@ -111,6 +111,28 @@ def asset_update(request, pk):
     return _done(request, f"Saved {asset.name}.")
 
 
+def _optional_day(text):
+    try:
+        return date.fromisoformat(text) if text else None
+    except ValueError:
+        return None
+
+
+def _apply_terms(debt, post):
+    """Loan terms from the form. "terms": follow the payment schedule;
+    "category": lower the balance with payments found in a category."""
+    if post.get("method") == "terms":
+        debt.payment = _money(post.get("payment")) if (post.get("payment") or "").strip() else None
+        debt.frequency = post.get("frequency") if post.get("frequency") in dict(FREQUENCIES) else "monthly"
+        debt.rate_type = post.get("rate_type") if post.get("rate_type") in dict(RATE_TYPES) else "variable"
+        debt.term_ends = _optional_day(post.get("term_ends"))
+        debt.original_balance = _money(post.get("original")) if (post.get("original") or "").strip() else None
+        debt.payment_category = ""
+    elif post.get("method") == "category":
+        debt.payment = None
+        debt.payment_category = (post.get("category") or "")[:120]
+
+
 @login_required
 def debt_add(request):
     if request.method != "POST":
@@ -119,11 +141,17 @@ def debt_add(request):
     balance = _money(request.POST.get("balance"))
     if not name or balance is None:
         return _done(request, "Give the debt a name and its balance.", ok=False)
-    Debt.objects.create(owner=request.user, family=family_for_request(request), name=name[:120],
-                        kind=request.POST.get("kind") if request.POST.get("kind") in dict(DEBT_KINDS) else "loan",
-                        balance=balance, as_of=_day(request.POST.get("as_of")),
-                        annual_rate=_money(request.POST.get("rate")) if request.POST.get("rate") else None,
-                        payment_category=(request.POST.get("category") or "")[:120])
+    debt = Debt(owner=request.user, family=family_for_request(request), name=name[:120],
+                kind=request.POST.get("kind") if request.POST.get("kind") in dict(DEBT_KINDS) else "loan",
+                balance=balance, as_of=_day(request.POST.get("as_of")),
+                annual_rate=_money(request.POST.get("rate")) if request.POST.get("rate") else None,
+                payment_category=(request.POST.get("category") or "")[:120])
+    _apply_terms(debt, request.POST)
+    if request.POST.get("method") == "terms" and not debt.payment:
+        return _done(request, "Enter the regular payment from your bank, or pick \"payments in a category\".", ok=False)
+    debt.save()
+    if debt.uses_terms:
+        return _done(request, f"Added {name}. MoneyNut follows your payment schedule, like your bank does.")
     return _done(request, f"Added {name}. MoneyNut lowers it with each payment it finds.")
 
 
@@ -148,8 +176,12 @@ def debt_update(request, pk):
         debt.as_of = _day(request.POST.get("as_of"))
     if "rate" in request.POST:
         debt.annual_rate = _money(request.POST.get("rate")) if request.POST.get("rate") else None
-    if "category" in request.POST:
+    if request.POST.get("method"):
+        _apply_terms(debt, request.POST)
+    elif "category" in request.POST:
         debt.payment_category = (request.POST.get("category") or "")[:120]
+    if request.POST.get("method") == "terms" and not debt.payment:
+        return _done(request, "Enter the regular payment from your bank.", ok=False)
     if request.POST.get("family_present"):
         debt.family = family_for_request(request)
     debt.save()

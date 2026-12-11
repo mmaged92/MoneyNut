@@ -238,3 +238,60 @@ class PricesTests(TestCase):
         night = timezone.make_aware(datetime(today.year, today.month, today.day, 22))
         self.assertFalse(prices.due(noon))
         self.assertTrue(prices.due(night))
+
+
+@override_settings(STORAGES=TEST_STORAGES, ALLOW_PUBLIC_REGISTRATION=True)
+class LoanTermsTests(TestCase):
+    """A mortgage entered with its terms follows the bank's payment schedule."""
+    def setUp(self):
+        self.user = register(self.client, "mona")
+
+    def mortgage(self, **kw):
+        fields = dict(owner=self.user, name="Mortgage", kind="mortgage", balance=Decimal("400000.00"),
+                      as_of=date(2026, 12, 5), annual_rate=Decimal("4.5"), payment=Decimal("2500.00"),
+                      frequency="monthly", rate_type="variable")
+        fields.update(kw)
+        return Debt.objects.create(**fields)
+
+    def test_balance_follows_the_payment_schedule(self):
+        d = self.mortgage()
+        # Before the next payment the bank shows the balance after the last one.
+        self.assertEqual(calc.debt_balance(d, date(2026, 12, 20)), 400000.0)
+        # Jan 5: 31 days of interest (400,000 x 4.5% x 31/365 = 1,528.77), then the payment.
+        self.assertAlmostEqual(calc.debt_balance(d, date(2027, 1, 5)), 399028.77, places=2)
+
+    def test_next_payment_and_payoff_match_the_bank(self):
+        info = calc.loan_info(self.mortgage(), date(2026, 12, 10))
+        self.assertEqual(info["next_date"], date(2027, 1, 5))
+        self.assertAlmostEqual(info["next_interest"] + info["next_principal"], 2500.00, places=2)
+        months = (info["payoff"].year - 2026) * 12 + info["payoff"].month - 12
+        self.assertTrue(240 <= months <= 300, months)
+
+    def test_fixed_rate_uses_semi_annual_compounding(self):
+        d = self.mortgage(rate_type="fixed", annual_rate=Decimal("5"), balance=Decimal("100000"), payment=Decimal("1000"))
+        expected = 100000 * ((1 + 0.05 / 2) ** (2 / 12) - 1)
+        self.assertAlmostEqual(calc.loan_schedule(d, date(2027, 1, 5))[0][1], round(expected, 2), places=2)
+
+    def test_add_and_edit_loan_terms_in_the_app(self):
+        self.client.post("/networth/debt/add/", {
+            "name": "Mortgage", "kind": "mortgage", "method": "terms", "balance": "400,000.00",
+            "as_of": "2026-12-05", "rate": "4.5", "rate_type": "variable", "payment": "2,500.00",
+            "frequency": "monthly", "term_ends": "2031-01-05", "original": "420000"})
+        d = Debt.objects.get(owner=self.user)
+        self.assertEqual((d.payment, d.term_ends, d.original_balance), (Decimal("2500.00"), date(2031, 1, 5), Decimal("420000")))
+        # Renewal: new rate and payment.
+        self.client.post(f"/networth/debt/{d.pk}/", {"method": "terms", "balance": "350000", "as_of": "2031-01-05",
+                                                     "rate": "3.9", "rate_type": "fixed", "payment": "3500",
+                                                     "frequency": "biweekly"})
+        d.refresh_from_db()
+        self.assertEqual((d.balance, d.rate_type, d.frequency, d.payment), (Decimal("350000"), "fixed", "biweekly", Decimal("3500")))
+        page = self.client.get("/networth/").content.decode()
+        self.assertIn("next payment", page)
+
+    def test_past_balances_run_the_schedule_backwards(self):
+        d = self.mortgage(original_balance=Decimal("420000"))
+        before = calc.debt_balance(d, date(2026, 11, 20))
+        self.assertGreater(before, 400000.0)
+        # One payment back: forward again from there lands on today's balance.
+        self.assertAlmostEqual(before + before * 0.045 * 30 / 365 - 2500.00, 400000.0, places=1)
+        self.assertEqual(calc.debt_balance(d, date(2020, 1, 1)), 0.0)  # before the loan existed

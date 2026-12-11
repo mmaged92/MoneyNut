@@ -88,16 +88,9 @@
 <div class="collapse" id="nwAddDebt">
   <section class="card mb-3">
     <h2 class="h6">Add a debt</h2>
-    <p class="small text-muted">Enter the balance from a recent statement. MoneyNut then lowers it with every payment it finds in the category you pick, and adds interest if you give the rate.</p>
-    <form method="post" action="{% url 'nw_debt_add' %}" class="row g-2 align-items-end">{% csrf_token %}
-      <div class="col-sm-6 col-lg-3"><label class="form-label" for="dName">Name</label><input class="form-control" id="dName" name="name" placeholder="e.g. Mortgage" required></div>
-      <div class="col-sm-6 col-lg-2"><label class="form-label" for="dKind">Type</label>
-        <select class="form-select" id="dKind" name="kind">{% for k, label in debt_kinds %}<option value="{{ k }}">{{ label }}</option>{% endfor %}</select></div>
-      <div class="col-sm-4 col-lg-2"><label class="form-label" for="dBal">Balance ($)</label><input class="form-control" id="dBal" name="balance" inputmode="decimal" required></div>
-      <div class="col-sm-4 col-lg-2"><label class="form-label" for="dAsOf">On date</label><input class="form-control" id="dAsOf" type="date" name="as_of" value="{{ today|date:'Y-m-d' }}"></div>
-      <div class="col-sm-4 col-lg-1"><label class="form-label" for="dRate">Rate %</label><input class="form-control" id="dRate" name="rate" inputmode="decimal" placeholder="4.5"></div>
-      <div class="col-sm-12 col-lg-2"><label class="form-label" for="dCat">Payments category</label>
-        <select class="form-select" id="dCat" name="category"><option value="">None</option>{% for c in categories %}<option value="{{ c }}">{{ c }}</option>{% endfor %}</select></div>
+    <p class="small text-muted">For a mortgage or loan, copy the details from your bank's loan page. MoneyNut then follows the payment schedule, so the balance matches the bank.</p>
+    <form method="post" action="{% url 'nw_debt_add' %}" class="row g-2 align-items-end" data-debt-form>{% csrf_token %}
+      {% include "networth/_debt_fields.html" with p="dn" %}
       <div class="col-12">{% include "_family_checkbox.html" with form_id="D" %}</div>
       <div class="col-12"><button class="btn btn-primary" type="submit">Add</button></div>
     </form>
@@ -213,7 +206,7 @@
         <i class="fa-solid {{ d.icon }} nw-ico" aria-hidden="true"></i>
         <div class="nw-mid">
           <strong>{{ d.name }}</strong>
-          <small>{% if d.auto %}Estimated from your statements{% else %}From {{ d.start|floatformat:0|intcomma }}$ on {{ d.as_of|date:"M j, Y" }}{% if d.category %}, minus "{{ d.category }}" payments{% endif %}{% endif %}</small>
+          <small>{% if d.auto %}Estimated from your statements{% elif d.loan %}{{ d.payment|floatformat:2|intcomma }}$ {{ d.frequency|lower }} · {{ d.rate|floatformat:2 }}% {{ d.rate_type|lower }}{% if d.loan.next_date %} · next payment {{ d.loan.next_date|date:"M j, Y" }} ({{ d.loan.next_interest|floatformat:0|intcomma }}$ interest, {{ d.loan.next_principal|floatformat:0|intcomma }}$ principal){% endif %}{% if d.loan.payoff %} · paid off {{ d.loan.payoff|date:"M Y" }}{% endif %}{% if d.term_ends %} · term ends {{ d.term_ends|date:"M j, Y" }}{% endif %}{% else %}From {{ d.start|floatformat:0|intcomma }}$ on {{ d.as_of|date:"M j, Y" }}{% if d.category %}, minus "{{ d.category }}" payments{% endif %}{% endif %}</small>
           <div class="nw-bar"><span style="width: {{ d.bar }}%; background: var(--nw-debt)"></span></div>
         </div>
         <span class="nw-val">{{ d.value|floatformat:2|intcomma }}$</span>
@@ -264,12 +257,8 @@
   {% for d in my_debts %}
   <details class="border-bottom py-2">
     <summary class="d-flex align-items-center gap-2"><i class="fa-solid fa-pen fa-xs text-muted" aria-hidden="true"></i> <strong>{{ d.name }}</strong> <small class="text-muted">{{ d.get_kind_display }}{% if d.family_id %} · household{% endif %}</small></summary>
-    <form method="post" action="{% url 'nw_debt_update' d.pk %}" class="row g-2 align-items-end mt-1">{% csrf_token %}
-      <div class="col-sm-6 col-lg-3"><label class="form-label" for="dn{{ d.pk }}">Name</label><input class="form-control" id="dn{{ d.pk }}" name="name" value="{{ d.name }}"></div>
-      <div class="col-sm-6 col-lg-2"><label class="form-label" for="db{{ d.pk }}">New statement balance</label><input class="form-control" id="db{{ d.pk }}" name="balance" inputmode="decimal" placeholder="unchanged"></div>
-      <div class="col-sm-4 col-lg-2"><label class="form-label" for="dd{{ d.pk }}">On date</label><input class="form-control" id="dd{{ d.pk }}" type="date" name="as_of" value="{{ today|date:'Y-m-d' }}"></div>
-      <div class="col-sm-4 col-lg-2"><label class="form-label" for="dr{{ d.pk }}">Rate %</label><input class="form-control" id="dr{{ d.pk }}" name="rate" inputmode="decimal" value="{{ d.annual_rate|default_if_none:'' }}"></div>
-      <div class="col-sm-4 col-lg-3"><label class="form-label" for="dc{{ d.pk }}">Payments category</label><select class="form-select" id="dc{{ d.pk }}" name="category"><option value="">None</option>{% for c in categories %}<option value="{{ c }}" {% if c == d.payment_category %}selected{% endif %}>{{ c }}</option>{% endfor %}</select></div>
+    <form method="post" action="{% url 'nw_debt_update' d.pk %}" class="row g-2 align-items-end mt-1" data-debt-form>{% csrf_token %}
+      {% with p=d.pk|stringformat:"s"|add:"de" %}{% include "networth/_debt_fields.html" with p=p d=d %}{% endwith %}
       {% if mn_has_joint %}<div class="col-12"><input type="hidden" name="family_present" value="1"><div class="form-check"><input class="form-check-input" type="checkbox" name="family" value="1" id="dfam{{ d.pk }}" {% if d.family_id %}checked{% endif %}><label class="form-check-label" for="dfam{{ d.pk }}">Household debt (your partner can see and edit it)</label></div></div>{% endif %}
       <div class="col-12 d-flex gap-2"><button class="btn btn-primary btn-sm" type="submit">Save</button><button class="btn btn-outline-danger btn-sm" type="submit" name="delete" value="1">Remove</button></div>
     </form>
@@ -357,5 +346,17 @@
   var kind = document.getElementById('aKind'), tier = document.getElementById('aTier');
   if (kind && tier) { kind.addEventListener('change', function () { tier.value = defaults[kind.value] || tier.value; }); tier.value = defaults[kind.value]; }
 })();
+
+// Debt forms: show the loan-terms fields or the category field.
+document.querySelectorAll('[data-debt-form]').forEach(function (form) {
+  function sync() {
+    var m = (form.querySelector('[data-debt-method]:checked') || {}).value || 'terms';
+    form.querySelectorAll('[data-for]').forEach(function (el) { el.hidden = el.dataset.for !== m; });
+    var pay = form.querySelector('[name=payment]');
+    if (pay) pay.required = m === 'terms';
+  }
+  form.querySelectorAll('[data-debt-method]').forEach(function (r) { r.addEventListener('change', sync); });
+  sync();
+});
 </script>
 {% endblock %}

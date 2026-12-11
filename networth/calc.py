@@ -139,10 +139,115 @@ def card_owed(account, day):
     return max(owed, 0.0)
 
 
+PERIODS_PER_YEAR = {"monthly": 12, "semi_monthly": 24, "biweekly": 26, "weekly": 52}
+
+
+def payment_dates(debt, after=None):
+    """Regular payment dates after the last one (``as_of``), forever."""
+    k = 1
+    while True:
+        if debt.frequency == "weekly":
+            d = debt.as_of + timedelta(days=7 * k)
+        elif debt.frequency == "biweekly":
+            d = debt.as_of + timedelta(days=14 * k)
+        elif debt.frequency == "semi_monthly":
+            d = debt.as_of + relativedelta(months=k // 2) + timedelta(days=15 * (k % 2))
+        else:
+            d = debt.as_of + relativedelta(months=k)
+        k += 1
+        if after is None or d > after:
+            yield d
+
+
+def _interest(debt, balance, start, end):
+    """Interest between two payment dates. Variable: daily on the balance
+    (actual/365), like the bank's "accrued interest". Fixed: Canadian
+    semi-annual compounding, an equal amount each payment."""
+    rate = float(debt.annual_rate or 0) / 100
+    if not rate or end <= start:
+        return 0.0
+    if debt.rate_type == "fixed":
+        n = PERIODS_PER_YEAR.get(debt.frequency, 12)
+        return balance * ((1 + rate / 2) ** (2 / n) - 1)
+    return balance * rate * (end - start).days / 365
+
+
+def loan_schedule(debt, until):
+    """[(date, interest, principal, balance after)] for payments up to ``until``."""
+    rows, bal, prev, pay = [], float(debt.balance), debt.as_of, float(debt.payment)
+    for d in payment_dates(debt):
+        if d > until or bal <= 0:
+            break
+        interest = _interest(debt, bal, prev, d)
+        principal = min(pay - interest, bal)
+        bal = round(bal - principal, 2)
+        rows.append((d, round(interest, 2), round(principal, 2), bal))
+        prev = d
+    return rows
+
+
+def loan_info(debt, day):
+    """Next payment, its interest/principal split, accrued interest and payoff
+    date, for a debt with loan terms."""
+    done = loan_schedule(debt, day)
+    bal = done[-1][3] if done else float(debt.balance)
+    last = done[-1][0] if done else debt.as_of
+    nxt = next(payment_dates(debt, after=day), None)
+    interest = _interest(debt, bal, last, nxt) if nxt else 0.0
+    payoff, b, prev = None, bal, last
+    for i, d in enumerate(payment_dates(debt, after=last)):
+        if b <= 0 or i > 52 * 60:
+            break
+        principal = float(debt.payment) - _interest(debt, b, prev, d)
+        if principal <= 0:
+            break  # payment doesn't cover the interest: never paid off
+        b -= principal
+        prev = d
+        if b <= 0:
+            payoff = d
+    return {"next_date": nxt, "next_interest": round(interest, 2),
+            "next_principal": round(min(float(debt.payment) - interest, bal), 2),
+            "accrued": round(_interest(debt, bal, last, day), 2) if debt.rate_type == "variable" else None,
+            "payoff": payoff}
+
+
+def _step_back(debt, d, k):
+    if debt.frequency == "weekly":
+        return d - timedelta(days=7 * k)
+    if debt.frequency == "biweekly":
+        return d - timedelta(days=14 * k)
+    if debt.frequency == "semi_monthly":
+        return d + relativedelta(months=(-k) // 2) + timedelta(days=15 * ((-k) % 2))
+    return d - relativedelta(months=k)
+
+
+def _balance_before(debt, day):
+    """Past balance for the chart: the payment schedule run backwards from
+    ``as_of``. Zero before the loan existed (balance above the original loan)."""
+    bal, later, k = float(debt.balance), debt.as_of, 1
+    original = float(debt.original_balance) if debt.original_balance else None
+    while later > day and k < 52 * 40:
+        earlier = _step_back(debt, debt.as_of, k)
+        # bal = prev + interest(prev, earlier..later) - payment  ->  solve for prev
+        unit = _interest(debt, 1.0, earlier, later)
+        bal = (bal + float(debt.payment)) / (1 + unit)
+        if original and bal > original * 1.001:
+            return 0.0
+        later, k = earlier, k + 1
+    return round(bal, 2)
+
+
 def debt_balance(debt, day, payments=None):
-    """Balance on ``as_of``, plus monthly interest, minus payments found since then."""
+    """With loan terms: the balance after the last scheduled payment (what the
+    bank shows as outstanding). Otherwise: balance on ``as_of``, plus monthly
+    interest, minus payments found in the chosen category."""
+    if day < debt.as_of and debt.uses_terms:
+        return _balance_before(debt, day)
     if day < debt.as_of:
         return float(debt.balance)
+    if debt.uses_terms:
+        done = loan_schedule(debt, day)
+        return max(done[-1][3], 0.0) if done else float(debt.balance)
     if payments is None:
         payments = debt_payments(debt)
     rate = float(debt.annual_rate or 0) / 100 / 12
@@ -209,6 +314,9 @@ def summary(scope, day=None):
     for d in debts_for(scope):
         debts.append({"id": d.id, "name": d.name, "kind": d.kind, "value": round(debt_balance(d, day), 2),
                       "start": float(d.balance), "as_of": d.as_of, "rate": d.annual_rate,
+                      "rate_type": d.get_rate_type_display(), "term_ends": d.term_ends,
+                      "payment": float(d.payment) if d.payment else None, "frequency": d.get_frequency_display(),
+                      "loan": loan_info(d, day) if d.uses_terms else None,
                       "category": d.payment_category, "shared": d.family_id is not None, "auto": False})
     card_total = sum(card_owed(a, day) for a in cards)
     if cards:
@@ -255,7 +363,7 @@ def history(scope, months=12, today=None):
     banks = [a for a in accounts if a.account_type not in CARD_TYPES]
     cards = [a for a in accounts if a.account_type in CARD_TYPES]
     assets = list(assets_for(scope))
-    debts = [(d, debt_payments(d)) for d in debts_for(scope)]
+    debts = [(d, [] if d.uses_terms else debt_payments(d)) for d in debts_for(scope)]
     from .prices import PriceBook
     book = PriceBook()
     days = []

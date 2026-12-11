@@ -600,3 +600,6 @@ input, select, textarea { font-family: var(--mn-font); }
 .mn-fm-body .form-label { font-size: .85rem; font-weight: 500; margin-bottom: 4px; }
 .mn-fm-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 @media (max-width: 480px) { .mn-fm-grid { grid-template-columns: 1fr; } }
+
+/* Debt form (Net worth): full-width rows stay full width */
+[data-debt-form] > .col-12 { flex: 1 1 100% !important; max-width: 100%; }
