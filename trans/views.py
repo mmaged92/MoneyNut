@@ -804,3 +804,38 @@ def upload_confirm(request):
         auto_total += auto
         pending.delete()
     return JsonResponse({"results": results, "imported": imported_total, "auto": auto_total})
+
+
+# ---------- Sort unassigned: guesses for every unassigned merchant, you decide ----------
+
+@login_required
+def sort_unassigned(request):
+    from .services import unassigned_groups
+    groups = unassigned_groups(request.user)
+    categories = (categories_table.objects.filter(user_id=request.user)
+                  .exclude(categories_name__in=RULE_CATEGORIES).order_by('categories_name')
+                  .values_list('categories_name', flat=True))
+    return render(request, 'trans/sort.html', {
+        "groups": groups, "categories": list(categories),
+        "total": sum(g["count"] for g in groups)})
+
+
+@login_required
+def sort_apply(request):
+    """Put a group of transactions in a category; optionally remember the merchant."""
+    if request.method != 'POST':
+        return JsonResponse({'error': 'Invalid method'}, status=405)
+    user = request.user
+    data = json.loads(request.body or '{}')
+    category = get_object_or_404(categories_table, user_id=user, categories_name=data.get('category'))
+    if category.categories_name in RULE_CATEGORIES:
+        return JsonResponse({'error': 'Pick a spending category'}, status=400)
+    qs = (editable_transactions(user).filter(id__in=_ids(data), IO='expense')
+          .filter(category_id__categories_name='unassigned'))
+    count = qs.update(category_id=category, main_category_id=category.main_category_id,
+                      category_source='manual', needs_review=False, auto_confidence=None, auto_reason='')
+    keyword = (data.get('keyword') or '').strip()
+    if data.get('remember') and len(keyword) >= 2 and not categorization.objects.filter(
+            user_id=user, keyword__iexact=keyword).exists():
+        categorization.objects.create(user_id=user, keyword=keyword, category_id=category)
+    return JsonResponse({'status': 'updated', 'count': count})

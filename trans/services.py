@@ -1,5 +1,6 @@
 """Glue between the auto-categoriser and the database."""
-from .autocat import AUTO_THRESHOLD, RULE_CATEGORIES, Categorizer, find_recurring, merchant_key
+from .autocat import (AUTO_THRESHOLD, RULE_CATEGORIES, Categorizer, find_recurring, hint_category, merchant_key,
+                      suggest_keyword)
 from .models import trans
 from target.models import categories_table
 
@@ -95,3 +96,49 @@ def similar_transactions(user, transaction):
     return [t for t in trans.objects.filter(user_id=user, IO='expense').exclude(id=transaction.id)
             .only('id', 'description', 'category_id')
             if merchant_key(t.description) == key]
+
+
+def unassigned_groups(user, k=3):
+    """Unassigned spending grouped by merchant, each with up to ``k`` guesses,
+    biggest groups first. Nothing is changed."""
+    from collections import OrderedDict
+    from budgetapp.scope import editable_transactions
+    model, names = build_model(user)
+    by_name = {n: i for i, n in names.items()}
+    choosable = {i: n for i, n in names.items() if n not in RULE_CATEGORIES}
+    qs = (editable_transactions(user).filter(IO='expense')
+          .filter(category_id__categories_name='unassigned')
+          .order_by('-date').values_list('id', 'description', 'amount', 'date'))
+    groups = OrderedDict()
+    for tid, desc, amount, day in qs:
+        key = merchant_key(desc) or (desc or '').strip().lower()[:30] or '(no description)'
+        g = groups.setdefault(key, {"key": key, "ids": [], "examples": [], "total": 0.0,
+                                    "first": day, "last": day, "description": desc, "amount": amount})
+        g["ids"].append(tid)
+        g["total"] += float(amount or 0)
+        g["first"] = min(g["first"], day)
+        g["last"] = max(g["last"], day)
+        if desc not in g["examples"] and len(g["examples"]) < 3:
+            g["examples"].append(desc)
+    out = []
+    for g in groups.values():
+        guesses = []
+        for cat, conf, reason in model.suggestions(g["description"], g["amount"], names, k):
+            if cat in choosable:
+                guesses.append({"category": choosable[cat], "confidence": conf, "reason": reason})
+        hint = hint_category(g["description"])
+        if hint and hint in by_name and hint not in [x["category"] for x in guesses]:
+            entry = {"category": hint, "confidence": None, "reason": "A common merchant for this category"}
+            # A known merchant beats a weak guess from your history.
+            if not guesses or guesses[0]["confidence"] < 0.5:
+                guesses.insert(0, entry)
+            else:
+                guesses.append(entry)
+        g["guesses"] = guesses[:k]
+        g["count"] = len(g["ids"])
+        g["total"] = round(g["total"], 2)
+        g["keyword"] = suggest_keyword(g["description"])
+        del g["description"], g["amount"]
+        out.append(g)
+    out.sort(key=lambda g: (-g["count"], -g["total"]))
+    return out

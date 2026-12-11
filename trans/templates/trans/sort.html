@@ -1,0 +1,155 @@
+{% extends "layout.html" %}
+{% load humanize %}
+
+{% block title %}Sort unassigned{% endblock %}
+
+{% block extra_head %}
+<style>
+  .mn-sort { display: flex; flex-direction: column; gap: 10px; }
+  .mn-sort-card { padding: 14px 16px; transition: opacity .25s, transform .25s; }
+  .mn-sort-card.is-done { opacity: 0; transform: translateX(16px); }
+  .mn-sort-top { display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; align-items: baseline; }
+  .mn-sort-name { font-weight: 600; font-size: 1.05rem; text-transform: capitalize; }
+  .mn-sort-meta { color: var(--mn-muted); font-size: .85rem; }
+  .mn-sort-ex { color: var(--mn-muted); font-size: .8rem; margin-top: 2px; word-break: break-word; }
+  .mn-sort-guesses { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; align-items: center; }
+  .mn-guess { border-radius: 999px; }
+  .mn-guess small { opacity: .75; margin-left: 4px; }
+  .mn-sort-other { max-width: 220px; }
+  .mn-sort-foot { display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap; margin-top: 8px; align-items: center; }
+  .mn-why { font-size: .78rem; color: var(--mn-muted); }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="mn-page-head">
+  <div>
+    <p class="mn-sub"><a href="{% url 'trans_view' %}">Transactions</a></p>
+    <h1>Sort unassigned</h1>
+  </div>
+  {% if groups %}
+  <div class="d-flex gap-2 flex-wrap">
+    <button type="button" class="btn btn-outline-success btn-sm" id="mnAcceptAll">Accept every first guess</button>
+  </div>
+  {% endif %}
+</div>
+
+{% csrf_token %}
+{% if groups %}
+<p class="text-muted" id="mnSortLeft"><b>{{ total }}</b> unassigned transaction{{ total|pluralize }} from <b>{{ groups|length }}</b> merchant{{ groups|length|pluralize }}. Pick a category for each one, or skip it. Guesses come from how you categorised past transactions and from well-known merchants.</p>
+
+<div class="mn-sort" id="mnSort">
+  {% for g in groups %}
+  <section class="card mn-sort-card" data-ids="{{ g.ids|join:',' }}" data-keyword="{{ g.keyword }}" data-first="{% if g.guesses %}{{ g.guesses.0.category }}{% endif %}">
+    <div class="mn-sort-top">
+      <span class="mn-sort-name">{{ g.key }}</span>
+      <span class="mn-sort-meta">{{ g.count }} transaction{{ g.count|pluralize }} · {{ g.total|floatformat:2|intcomma }}$ · {% if g.first == g.last %}{{ g.last|date:"M j" }}{% else %}{{ g.first|date:"M j" }} – {{ g.last|date:"M j, Y" }}{% endif %}</span>
+    </div>
+    <div class="mn-sort-ex">{{ g.examples|join:" · " }}</div>
+
+    <div class="mn-sort-guesses">
+      {% for x in g.guesses %}
+      <button type="button" class="btn btn-sm {% if forloop.first %}btn-success{% else %}btn-outline-success{% endif %} mn-guess" data-cat="{{ x.category }}" title="{{ x.reason }}">
+        {{ x.category }}{% if x.confidence is not None %}<small>{% widthratio x.confidence 1 100 %}%</small>{% endif %}
+      </button>
+      {% empty %}
+      <span class="small text-muted">No guess for this one.</span>
+      {% endfor %}
+      <select class="form-select form-select-sm mn-sort-other" aria-label="Other category">
+        <option value="">Other category…</option>
+        {% for c in categories %}<option value="{{ c }}">{{ c }}</option>{% endfor %}
+      </select>
+    </div>
+    {% if g.guesses %}<div class="mn-why mt-1">{{ g.guesses.0.reason }}</div>{% endif %}
+
+    <div class="mn-sort-foot">
+      <div class="form-check small mb-0">
+        <input class="form-check-input mn-remember" type="checkbox" id="rem{{ forloop.counter }}" checked>
+        <label class="form-check-label" for="rem{{ forloop.counter }}">Always use this category for "{{ g.keyword }}"</label>
+      </div>
+      <button type="button" class="btn btn-link btn-sm text-muted mn-skip">Skip</button>
+    </div>
+  </section>
+  {% endfor %}
+</div>
+{% endif %}
+
+<div class="card p-4 text-center {% if groups %}d-none{% endif %}" id="mnSortEmpty">
+  <p class="mb-2"><i class="fa-solid fa-circle-check text-success fa-2x" aria-hidden="true"></i></p>
+  <h2 class="h5">Nothing left to sort</h2>
+  <p class="text-muted mb-3">Every spending transaction has a category.</p>
+  <a class="btn btn-outline-secondary btn-sm" href="{% url 'trans_view' %}">Back to transactions</a>
+</div>
+{% endblock %}
+
+{% block extra_scripts %}
+<script>
+(function () {
+  const list = document.getElementById('mnSort');
+  if (!list) return;
+  const csrf = document.querySelector('[name=csrfmiddlewaretoken]').value;
+  const url = (p) => (window.moneyNutUrl ? window.moneyNutUrl(p) : p);
+
+  function left() {
+    const cards = list.querySelectorAll('.mn-sort-card:not(.is-done)');
+    let n = 0;
+    cards.forEach((c) => { n += c.dataset.ids.split(',').length; });
+    const el = document.getElementById('mnSortLeft');
+    if (el) el.innerHTML = '<b>' + n + '</b> unassigned transaction' + (n === 1 ? '' : 's') + ' left from <b>' + cards.length + '</b> merchant' + (cards.length === 1 ? '' : 's') + '.';
+    if (!cards.length) {
+      document.getElementById('mnSortEmpty').classList.remove('d-none');
+      const all = document.getElementById('mnAcceptAll');
+      if (all) all.classList.add('d-none');
+    }
+  }
+
+  function done(card) {
+    card.classList.add('is-done');
+    setTimeout(() => { card.remove(); left(); }, 260);
+  }
+
+  async function apply(card, category) {
+    card.querySelectorAll('button, select, input').forEach((el) => { el.disabled = true; });
+    const r = await fetch(url('/trans/sort/apply/'), {
+      method: 'POST',
+      headers: { 'X-CSRFToken': csrf, 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        ids: card.dataset.ids.split(',').map(Number), category: category,
+        remember: card.querySelector('.mn-remember').checked, keyword: card.dataset.keyword,
+      }),
+    });
+    if (r.ok) return done(card);
+    card.querySelectorAll('button, select, input').forEach((el) => { el.disabled = false; });
+    alert("Couldn't save that. Try again.");
+  }
+
+  list.addEventListener('click', (e) => {
+    const card = e.target.closest('.mn-sort-card');
+    if (!card) return;
+    const guess = e.target.closest('.mn-guess');
+    if (guess) apply(card, guess.dataset.cat);
+    if (e.target.closest('.mn-skip')) done(card);
+  });
+  list.addEventListener('change', (e) => {
+    if (e.target.classList.contains('mn-sort-other') && e.target.value) apply(e.target.closest('.mn-sort-card'), e.target.value);
+  });
+
+  const all = document.getElementById('mnAcceptAll');
+  let armed = false;
+  all.addEventListener('click', async () => {
+    const cards = [...list.querySelectorAll('.mn-sort-card:not(.is-done)')].filter((c) => c.dataset.first);
+    if (!armed) {
+      armed = true;
+      all.textContent = 'Click again: put ' + cards.length + ' merchant' + (cards.length === 1 ? '' : 's') + ' in their first guess';
+      setTimeout(() => { armed = false; all.textContent = 'Accept every first guess'; }, 5000);
+      return;
+    }
+    all.disabled = true;
+    for (const c of cards) await apply(c, c.dataset.first);
+    all.disabled = false;
+    armed = false;
+    all.textContent = 'Accept every first guess';
+  });
+})();
+</script>
+{% endblock %}

@@ -205,6 +205,12 @@ class Categorizer:
         return sum(self.class_counts.values()) >= MIN_TRAINING_ROWS
 
     def _bayes(self, description, amount):
+        probs = self._bayes_all(description, amount)
+        best = max(probs, key=probs.get)
+        return best, probs[best]
+
+    def _bayes_all(self, description, amount):
+        """{category_id: probability} for every category seen in training."""
         total = sum(self.class_counts.values())
         v = len(self.vocab) or 1
         feats = features(description, amount)
@@ -218,8 +224,36 @@ class Categorizer:
         top = max(scores.values())
         exp = {c: math.exp(s - top) for c, s in scores.items()}
         norm = sum(exp.values())
-        best = max(exp, key=exp.get)
-        return best, exp[best] / norm
+        return {c: e / norm for c, e in exp.items()}
+
+    def suggestions(self, description, amount, names=None, k=3):
+        """Up to ``k`` guesses [(category_id, confidence, reason)], best first,
+        even when not sure enough to categorise automatically."""
+        names = names or {}
+        out = []
+        if not self.trained or PERSONAL_TRANSFER.search(description or ""):
+            return out
+        key = merchant_key(description)
+        seen = self.merchants.get(key)
+        if seen:
+            n = sum(seen.values())
+            for cat, hits in seen.most_common(k):
+                out.append((cat, round(hits / n * min(1.0, 0.7 + 0.1 * n), 2),
+                            f"You put '{key}' in {names.get(cat, 'this category')} {hits} of {n} times"))
+        words = [f for f in features(description, amount) if not f.startswith("amt:")]
+        known = [f for f in words if f in self.vocab]
+        if known:
+            familiar = 0.6 + 0.4 * (len(known) / len(words))
+            probs = self._bayes_all(description, amount)
+            for cat, prob in sorted(probs.items(), key=lambda x: -x[1]):
+                if len(out) >= k:
+                    break
+                if cat in [c for c, _, _ in out] or prob * familiar < 0.05:
+                    continue
+                out.append((cat, round(prob * familiar, 2),
+                            f"Looks like your other {names.get(cat, '')} transactions".replace("  ", " ")))
+        return out[:k]
+
 
     def predict(self, description, amount, names=None):
         """Return (category_id, confidence 0-1, reason) or (None, 0, reason)."""
@@ -256,6 +290,41 @@ class Categorizer:
             prob = min(1.0, prob + 0.1)
             reason += f"; recurring {recurring['frequency']} charge"
         return cat, round(prob, 2), reason
+
+
+# Well-known merchants -> a usual category name, for merchants you haven't
+# categorised yet. Only used if you have a category with that name.
+MERCHANT_HINTS = [
+    (r"uber\s*eats|doordash|skip\s*the\s*dishes|skipthedishes|tim hortons|starbucks|mcdonald|a&w|subway|"
+     r"wendy|burger|pizza|domino|kfc|popeyes|chipotle|restaurant|cafe|coffee|sushi|shawarma", "food delivery"),
+    (r"uber\s*\*?\s*trip|ubertrip|uber canada|lyft|transit|presto|parking|impark|indigo park|park\s*plus", "transportation"),
+    (r"freshco|wal-?mart|costco|superstore|no frills|loblaws|sobeys|safeway|save-?on|t&t|food basics|"
+     r"metro\b|wholesale|co-?op food|7[- ]?eleven|grocery|market|dollarama|real cdn", "groceries"),
+    (r"shell|esso|petro[- ]?can|husky|chevron|gas bar|ultramar|pioneer|mobil\b|fas gas|centex", "gas"),
+    (r"netflix|spotify|disney|apple\.com|google \*|youtube|prime video|amazon prime|crave|audible|"
+     r"patreon|openai|chatgpt|icloud|microsoft", "subscription"),
+    (r"fido|rogers|bell mobility|telus mobility|koodo|freedom mobile|virgin plus|public mobile|chatr|lucky mobile", "mobile bills"),
+    (r"shaw|telus|bell canada|novus|teksavvy|internet", "internet"),
+    (r"enmax|epcor|atco|direct energy|hydro|fortis|utilit", "utilities"),
+    (r"cineplex|landmark cinema|steam|playstation|xbox|nintendo|ticketmaster|eventbrite", "entertainment"),
+    (r"pharma|shoppers drug|rexall|london drugs|dental|clinic|physio|optom|medical", "health"),
+    (r"winners|h&m|zara|old navy|gap\b|mark'?s|uniqlo|sport chek|nike|adidas|simons", "clothes"),
+    (r"home depot|rona\b|lowe'?s|home hardware|ikea|canadian tire", "home improvement"),
+    (r"salon|barber|spa\b|nail|sephora", "personal care"),
+    (r"petsmart|pet valu|pet\b|vet\b|veterinar", "pet care"),
+    (r"car wash|carwash", "car wash"),
+    (r"goodlife|gym|fitness|ymca|yoga|climbing", "sport"),
+    (r"donat|charity|red cross|unicef", "donations"),
+]
+_HINTS = [(re.compile(p, re.I), name) for p, name in MERCHANT_HINTS]
+
+
+def hint_category(description):
+    """Usual category name for a well-known merchant, or None."""
+    for pattern, name in _HINTS:
+        if pattern.search(description or ""):
+            return name
+    return None
 
 
 def evaluate(rows, holdout=0.2):
