@@ -51,6 +51,25 @@
     return '<td class="text-end fw-semibold">' + f.new + '</td><td class="text-end text-muted">' + f.dup + cols + '</td>';
   }
 
+  // Bank account or credit card: decides whether "Payment - Thank you" is a card payment or income.
+  function cardPicker(f, i) {
+    if (!f.account_id || !f.card) return '';
+    const cur = f.cardPick || f.card;
+    return '<select class="form-select form-select-sm mt-1 mn-card-pick" data-card="' + i + '" aria-label="Statement type">' +
+      '<option value="Debit"' + (cur === 'Debit' ? ' selected' : '') + '>Bank account statement</option>' +
+      '<option value="Credit"' + (cur === 'Credit' ? ' selected' : '') + '>Credit card statement</option></select>';
+  }
+
+  async function recheck(f) {
+    const r = await fetch(url('/trans/upload/check/'), {
+      method: 'POST',
+      headers: { 'X-CSRFToken': csrf(), 'Content-Type': 'application/json' },
+      body: JSON.stringify({ id: f.id, account_id: f.account_id, card: f.cardPick || null }),
+    });
+    if (r.ok) Object.assign(f, await r.json());
+    render();
+  }
+
   // Column picker: shown when MoneyNut doesn't recognise the file, or when you tap "Columns".
   function mapRow(f, i) {
     if (!(f.need_mapping || f.showMap) || !f.columns || !f.columns.length) return '';
@@ -77,7 +96,7 @@
         .concat(accounts.map((a) => '<option value="' + a.id + '"' + (a.id === f.account_id ? ' selected' : '') + '>' + esc(a.name) + '</option>'))
         .join('');
       const why = f.guess && f.guess === f.account_id && f.why ? '<div class="small text-muted">Matched by ' + esc(f.why) + '</div>' : '';
-      const picker = f.id == null ? '' : '<select class="form-select form-select-sm" data-i="' + i + '"' + (f.account_id ? '' : ' style="border-color:var(--mn-warn-text)"') + '>' + options + '</select>' + why;
+      const picker = f.id == null ? '' : '<select class="form-select form-select-sm" data-i="' + i + '"' + (f.account_id ? '' : ' style="border-color:var(--mn-warn-text)"') + '>' + options + '</select>' + why + cardPicker(f, i);
       return '<tr><td class="mn-upload-name"><i class="fa-regular fa-file-lines me-1"></i>' + esc(f.name) +
         ' <button type="button" class="btn btn-link btn-sm p-0 ms-1 text-muted" data-remove="' + i + '" aria-label="Remove">✕</button></td>' +
         '<td style="min-width:12rem">' + picker + '</td>' + counts(f, i) + '</tr>' + mapRow(f, i);
@@ -96,6 +115,11 @@
       if (e.target.type === 'checkbox') render();
       return;
     }
+    if (e.target.dataset.card != null) {
+      const f = files[e.target.dataset.card];
+      f.cardPick = e.target.value;
+      return recheck(f);
+    }
     const i = e.target.dataset.i;
     if (i == null) return;
     const f = files[i];
@@ -104,15 +128,10 @@
     f.error = '';
     f.draft = null;
     f.map_error = '';
+    f.card = f.cardPick = null;
     render();
     if (!f.account_id) return;
-    const r = await fetch(url('/trans/upload/check/'), {
-      method: 'POST',
-      headers: { 'X-CSRFToken': csrf(), 'Content-Type': 'application/json' },
-      body: JSON.stringify({ id: f.id, account_id: f.account_id }),
-    });
-    if (r.ok) Object.assign(f, await r.json());
-    render();
+    recheck(f);
   });
 
   rowsEl.addEventListener('click', async (e) => {
@@ -132,7 +151,7 @@
       const r = await fetch(url('/trans/upload/map/'), {
         method: 'POST',
         headers: { 'X-CSRFToken': csrf(), 'Content-Type': 'application/json' },
-        body: JSON.stringify({ id: f.id, account_id: f.account_id, mapping: f.draft }),
+        body: JSON.stringify({ id: f.id, account_id: f.account_id, mapping: f.draft, card: f.cardPick || null }),
       });
       const data = r.ok ? await r.json() : { map_error: 'Something went wrong. Try again.' };
       if (data.map_error) f.map_error = data.map_error;
@@ -154,7 +173,7 @@
       const r = await fetch(url('/trans/upload/confirm/'), {
         method: 'POST',
         headers: { 'X-CSRFToken': csrf(), 'Content-Type': 'application/json' },
-        body: JSON.stringify({ files: chosen.map((f) => ({ id: f.id, account_id: f.account_id, remember: f.account_id !== f.guess })) }),
+        body: JSON.stringify({ files: chosen.map((f) => ({ id: f.id, account_id: f.account_id, card: f.cardPick || f.card || null, remember: f.account_id !== f.guess })) }),
       });
       if (!r.ok) throw new Error();
       const data = await r.json();

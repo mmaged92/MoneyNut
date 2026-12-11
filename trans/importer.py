@@ -192,8 +192,18 @@ def save_mapping(account, cols, existing):
         existing.save()
 
 
-def card_type(account):
-    return "Credit" if (account.account_type or "").strip().lower() in CREDIT_TYPES else "Debit"
+# "Payment Received - Thank you", "PAYMENT - THANK YOU": only credit card statements say this.
+CARD_PAYMENT = re.compile(r"payment.*thank\s*you|thank\s*you.*payment", re.I)
+
+
+def card_type(account, parsed=None):
+    """Credit for credit cards (by account type, or because the statement has
+    card payments in it), else Debit."""
+    if (account.account_type or "").strip().lower() in CREDIT_TYPES:
+        return "Credit"
+    if parsed and any(CARD_PAYMENT.search(desc or "") for desc, _, _ in parsed):
+        return "Credit"
+    return "Debit"
 
 
 def parse_rows(rows, cols, card):
@@ -221,11 +231,14 @@ def parse_rows(rows, cols, card):
     return out
 
 
-def load(account, text):
-    """Read a file for an account: (parsed rows, columns, existing mapping)."""
+def load(account, text, card=None):
+    """Read a file for an account: (parsed rows, columns, existing mapping, card type).
+    card is "Credit"/"Debit" when you picked it, else worked out."""
     rows = read_rows(text)
     cols, mapping = columns_for(account, rows)
-    return parse_rows(rows, cols, card_type(account)), cols, mapping
+    if card not in ("Credit", "Debit"):
+        card = card_type(account, parse_rows(rows, cols, card_type(account)))
+    return parse_rows(rows, cols, card), cols, mapping, card
 
 
 def already_in(account, parsed):

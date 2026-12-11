@@ -142,3 +142,38 @@ class UploadTests(TestCase):
             content_type="application/json").json()
         self.assertIn("don't work", r["map_error"])
         self.assertFalse(FileMapping.objects.filter(account_id=self.chq).exists())
+
+    # ---------- credit card statements on an account not marked Credit ----------
+    NEO = (b"Date,Description,Amount\n12/08/2026,FRESHCO #4657,-118.60\n"
+           b"12/09/2026,Payment Received - Thank you,200.00\n12/09/2026,REFUND STORE,5.00\n")
+
+    def test_card_payments_found_even_if_account_is_chequing(self):
+        f = self.preview(("Joint Chequing.csv", self.NEO))[0]
+        self.assertEqual(f["card"], "Credit")
+        self.confirm([{"id": f["id"], "account_id": self.chq.id, "card": f["card"]}])
+        self.assertEqual(trans.objects.get(description__startswith="Payment Received").IO, "credit card payment")
+        self.assertEqual(trans.objects.get(description="FRESHCO #4657").IO, "expense")
+
+    def test_statement_type_can_be_changed(self):
+        f = self.preview(("Joint Chequing.csv", self.NEO))[0]
+        r = self.client.post("/trans/upload/check/", json.dumps({"id": f["id"], "account_id": self.chq.id, "card": "Debit"}),
+                             content_type="application/json").json()
+        self.assertEqual(r["card"], "Debit")
+        self.confirm([{"id": f["id"], "account_id": self.chq.id, "card": "Debit"}])
+        self.assertEqual(trans.objects.get(description__startswith="Payment Received").IO, "income")
+
+    def test_migration_moves_old_card_payments_out_of_income(self):
+        import importlib
+        from django.apps import apps
+        from target.models import categories_table
+        income = categories_table.objects.get(user_id=self.user, categories_name="income")
+        t = trans.objects.create(user_id=self.user, description="Payment Received - Thank you", date=date(2026, 12, 9),
+                                 amount=200, IO="income", category_id=income,
+                                 main_category_id=income.main_category_id, Accounts_id=self.chq)
+        pay = trans.objects.create(user_id=self.user, description="PAYROLL ACME", date=date(2026, 12, 9),
+                                   amount=900, IO="income", category_id=income,
+                                   main_category_id=income.main_category_id, Accounts_id=self.chq)
+        importlib.import_module("trans.migrations.0025_card_payments_not_income").fix(apps, None)
+        t.refresh_from_db(); pay.refresh_from_db()
+        self.assertEqual((t.IO, t.category_id.categories_name), ("credit card payment", "credit card payment"))
+        self.assertEqual(pay.IO, "income")

@@ -669,10 +669,10 @@ def file_mapping(request):
 UPLOAD_MAX_BYTES = 5 * 1024 * 1024
 
 
-def _upload_counts(account, text):
+def _upload_counts(account, text, card=None):
     """What importing this file into this account would do, plus its columns
     so they can be picked by hand when MoneyNut doesn't recognise them."""
-    out = {"rows": None, "new": None, "dup": None, "error": "", "need_mapping": False,
+    out = {"rows": None, "new": None, "dup": None, "error": "", "need_mapping": False, "card": None,
            "columns": [], "mapping": None}
     try:
         rows = importer.read_rows(text)
@@ -685,7 +685,7 @@ def _upload_counts(account, text):
     try:
         cols, _ = importer.columns_for(account, rows)
         out["mapping"] = _mapping_json(cols)
-        parsed = importer.parse_rows(rows, cols, importer.card_type(account))
+        parsed, _, _, out["card"] = importer.load(account, text, card)
     except importer.ColumnsUnknown as e:
         return {**out, "error": str(e), "need_mapping": True}
     except ImportError_ as e:
@@ -716,11 +716,11 @@ def upload_map(request):
     try:
         rows = importer.read_rows(pending.content)
         cols = importer.mapping_from(data.get("mapping") or {}, rows)
-        importer.parse_rows(rows, cols, importer.card_type(account))
+        importer.parse_rows(rows, cols, data.get("card") or importer.card_type(account))
     except ImportError_ as e:
         return JsonResponse({"map_error": f"Those columns don't work: {e}"})
     importer.save_mapping(account, cols, FileMapping.objects.filter(account_id=account).first())
-    return JsonResponse(_upload_counts(account, pending.content))
+    return JsonResponse(_upload_counts(account, pending.content, data.get("card")))
 
 
 @login_required
@@ -764,7 +764,7 @@ def upload_check(request):
     data = json.loads(request.body or "{}")
     pending = get_object_or_404(PendingUpload, user=request.user, id=data.get("id"))
     account = visible_accounts(request.user).filter(id=data.get("account_id")).first()
-    return JsonResponse(_upload_counts(account, pending.content))
+    return JsonResponse(_upload_counts(account, pending.content, data.get("card")))
 
 
 @login_required
@@ -786,9 +786,9 @@ def upload_confirm(request):
             results.append({"id": pending.id, "name": pending.filename, "error": "Pick an account."})
             continue
         try:
-            parsed, cols, mapping = importer.load(account, pending.content)
+            parsed, cols, mapping, card = importer.load(account, pending.content, item.get("card"))
             importer.save_mapping(account, cols, mapping)
-            imported, auto = importer.save_rows(user, account, parsed)
+            imported, auto = importer.save_rows(user, account, parsed, card)
         except ImportError_ as e:
             results.append({"id": pending.id, "name": pending.filename, "error": str(e)})
             continue
