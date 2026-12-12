@@ -1,10 +1,11 @@
 {% extends 'layout.html' %}
+{% load static %}
 {% block title %}Log in{% endblock %}
 
 {% block content %}
 <div class="mn-auth">
   <section class="card mn-auth-card">
-    <img src="/media/logo-nb.png" alt="" class="mn-auth-logo" width="64" height="64">
+    <img src="{% static 'img/squirrel.svg' %}" alt="" class="mn-auth-logo" width="64" height="64">
     <h1>Welcome back</h1>
     <p class="mn-sub">Log in to your MoneyNut account</p>
 

@@ -16,7 +16,7 @@
       i.className = dark ? 'fa-solid fa-sun' : 'fa-solid fa-moon';
     });
     var meta = document.querySelector('meta[name="theme-color"]');
-    if (meta) meta.setAttribute('content', dark ? '#161A1E' : '#0B6B53');
+    if (meta) meta.setAttribute('content', getComputedStyle(root).getPropertyValue('--pp-sky').trim() || '#24564F');
     window.dispatchEvent(new CustomEvent('mn-theme', { detail: { dark: dark } }));
   }
   window.mnIsDark = function () { return root.getAttribute('data-theme') === 'dark'; };

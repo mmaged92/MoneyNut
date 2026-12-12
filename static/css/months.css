@@ -1,0 +1,25 @@
+/* Written by design/render.py. Do not edit. */
+:root[data-month="1"] { --pp-sky: #A9C4D6; --pp-art: url("../img/months/01-day.webp"); --pp-art-phone: url("../img/months/01-day-phone.webp"); }
+:root[data-month="1"][data-theme="dark"] { --pp-sky: #2c4055; --pp-art: url("../img/months/01-night.webp"); --pp-art-phone: url("../img/months/01-night-phone.webp"); }
+:root[data-month="2"] { --pp-sky: #D9C3CE; --pp-art: url("../img/months/02-day.webp"); --pp-art-phone: url("../img/months/02-day-phone.webp"); }
+:root[data-month="2"][data-theme="dark"] { --pp-sky: #333f54; --pp-art: url("../img/months/02-night.webp"); --pp-art-phone: url("../img/months/02-night-phone.webp"); }
+:root[data-month="3"] { --pp-sky: #C6D6D6; --pp-art: url("../img/months/03-day.webp"); --pp-art-phone: url("../img/months/03-day-phone.webp"); }
+:root[data-month="3"][data-theme="dark"] { --pp-sky: #304255; --pp-art: url("../img/months/03-night.webp"); --pp-art-phone: url("../img/months/03-night-phone.webp"); }
+:root[data-month="4"] { --pp-sky: #C9DBD3; --pp-art: url("../img/months/04-day.webp"); --pp-art-phone: url("../img/months/04-day-phone.webp"); }
+:root[data-month="4"][data-theme="dark"] { --pp-sky: #314355; --pp-art: url("../img/months/04-night.webp"); --pp-art-phone: url("../img/months/04-night-phone.webp"); }
+:root[data-month="5"] { --pp-sky: #BBDDE0; --pp-art: url("../img/months/05-day.webp"); --pp-art-phone: url("../img/months/05-day-phone.webp"); }
+:root[data-month="5"][data-theme="dark"] { --pp-sky: #2f4356; --pp-art: url("../img/months/05-night.webp"); --pp-art-phone: url("../img/months/05-night-phone.webp"); }
+:root[data-month="6"] { --pp-sky: #9ED2E4; --pp-art: url("../img/months/06-day.webp"); --pp-art-phone: url("../img/months/06-day-phone.webp"); }
+:root[data-month="6"][data-theme="dark"] { --pp-sky: #2b4257; --pp-art: url("../img/months/06-night.webp"); --pp-art-phone: url("../img/months/06-night-phone.webp"); }
+:root[data-month="7"] { --pp-sky: #FFCB47; --pp-art: url("../img/months/07-day.webp"); --pp-art-phone: url("../img/months/07-day-phone.webp"); }
+:root[data-month="7"][data-theme="dark"] { --pp-sky: #384141; --pp-art: url("../img/months/07-night.webp"); --pp-art-phone: url("../img/months/07-night-phone.webp"); }
+:root[data-month="8"] { --pp-sky: #F8D58F; --pp-art: url("../img/months/08-day.webp"); --pp-art-phone: url("../img/months/08-day-phone.webp"); }
+:root[data-month="8"][data-theme="dark"] { --pp-sky: #37424b; --pp-art: url("../img/months/08-night.webp"); --pp-art-phone: url("../img/months/08-night-phone.webp"); }
+:root[data-month="9"] { --pp-sky: #CFE0D4; --pp-art: url("../img/months/09-day.webp"); --pp-art-phone: url("../img/months/09-day-phone.webp"); }
+:root[data-month="9"][data-theme="dark"] { --pp-sky: #324355; --pp-art: url("../img/months/09-night.webp"); --pp-art-phone: url("../img/months/09-night-phone.webp"); }
+:root[data-month="10"] { --pp-sky: #F0C39A; --pp-art: url("../img/months/10-day.webp"); --pp-art-phone: url("../img/months/10-day-phone.webp"); }
+:root[data-month="10"][data-theme="dark"] { --pp-sky: #363f4d; --pp-art: url("../img/months/10-night.webp"); --pp-art-phone: url("../img/months/10-night-phone.webp"); }
+:root[data-month="11"] { --pp-sky: #C9C3BB; --pp-art: url("../img/months/11-day.webp"); --pp-art-phone: url("../img/months/11-day-phone.webp"); }
+:root[data-month="11"][data-theme="dark"] { --pp-sky: #313f51; --pp-art: url("../img/months/11-night.webp"); --pp-art-phone: url("../img/months/11-night-phone.webp"); }
+:root[data-month="12"] { --pp-sky: #8DB4C9; --pp-art: url("../img/months/12-day.webp"); --pp-art-phone: url("../img/months/12-day-phone.webp"); }
+:root[data-month="12"][data-theme="dark"] { --pp-sky: #283d53; --pp-art: url("../img/months/12-night.webp"); --pp-art-phone: url("../img/months/12-night-phone.webp"); }

@@ -206,8 +206,8 @@ def pwa_manifest(request):
         "start_url": prefix + "/expense/dashboard/",
         "scope": prefix + "/",
         "display": "standalone",
-        "background_color": "#F5F6F8",
-        "theme_color": "#0B6B53",
+        "background_color": "#8DB4C9",
+        "theme_color": "#24564F",
         "icons": [
             {"src": static_url("icons/icon-192.png"), "sizes": "192x192", "type": "image/png"},
             {"src": static_url("icons/icon-512.png"), "sizes": "512x512", "type": "image/png"},

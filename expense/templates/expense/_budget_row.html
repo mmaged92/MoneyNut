@@ -1,0 +1,5 @@
+{% load humanize %}<li class="is-{{ r.state }}">
+  <span class="pp-cat">{{ r.name }}</span>
+  <span class="pp-track" aria-hidden="true"><i style="width: {{ r.pct }}%"></i></span>
+  <b>{% if r.state == "none" %}{{ r.spent|floatformat:0|intcomma }}$ spent{% elif r.state == "over" %}{{ r.over|floatformat:0|intcomma }}$ over{% else %}{{ r.left|floatformat:0|intcomma }}$ left{% endif %}</b>
+</li>

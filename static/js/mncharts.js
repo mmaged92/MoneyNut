@@ -16,10 +16,10 @@
 (function () {
   'use strict';
 
-  var PALETTE_DARK = ['#2FA27E', '#7FD3B4', '#F2B45C', '#7E9BE0', '#E07A63',
-    '#B094E3', '#4CC2B3', '#EDD38A', '#9AA3AD', '#D98A5E', '#6FA4FF', '#C2C8CF'];
-  var PALETTE = ['#0B6B53', '#5FB79A', '#F0A43A', '#4E6FBF', '#C8553D',
-    '#8E6CC9', '#2A9D8F', '#E9C46A', '#6B7280', '#B4532A', '#3A86FF', '#9CA3AF'];
+  var PALETTE_DARK = ['#6FB59F', '#E98A45', '#E8C15A', '#8FB9D6', '#D9798B',
+    '#A9C45C', '#B79AC9', '#D98A3D', '#9AA7AD', '#C46A4A', '#5E9BC0', '#D6CFC0'];
+  var PALETTE = ['#2C5A5F', '#C9551F', '#E5AC2B', '#6A97AF', '#D4647A',
+    '#6F8F3E', '#7C5C92', '#D98A3D', '#7C8387', '#8E4230', '#3F7FA6', '#B7AE9C'];
 
   // "#,##0.00$" -> {decimals: 2, prefix: '', suffix: '$'}
   function parseFormat(fmt) {

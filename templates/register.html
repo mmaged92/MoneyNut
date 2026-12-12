@@ -1,11 +1,12 @@
 {% extends "layout.html" %}
+{% load static %}
 {% block title %}Sign up{% endblock %}
 
 {% block content %}
 {% load widget_tweaks %}
 <div class="mn-auth">
   <section class="card mn-auth-card">
-    <img src="/media/logo-nb.png" alt="" class="mn-auth-logo" width="64" height="64">
+    <img src="{% static 'img/squirrel.svg' %}" alt="" class="mn-auth-logo" width="64" height="64">
     <h1>Create your account</h1>
     <p class="mn-sub">Free, private, and your data stays on your server</p>
 

@@ -7,7 +7,7 @@ from datetime import datetime, timedelta, date
 from dateutil.relativedelta import relativedelta
 from budgetapp.jsonresponse import JsonResponse
 from budgetapp.period import selected_period, choose_month, choose_year
-from expense import reports, insights
+from expense import home, insights, reports
 from budgetapp.goals import goal_summary, goal_progress
 import json
 from saving.models import SavingTarget
@@ -15,7 +15,7 @@ from accounts.models import Accounts
 from accounts.views import update_account_balance
 from saving.models import SavingGoal, expectedIncome
 from family.models import familyMemebers
-from budgetapp.scope import report_scope
+from budgetapp.scope import editable_transactions, report_scope
 
 year_list = list(range(2023,2055))
 
@@ -848,8 +848,12 @@ def dashboard_view(request):
         "unusual": scope.transactions().filter(alert_level='warn', alert_cleared=False).count(),
         "prev_month": month_dict[12 if month_no == 1 else month_no - 1],
         "prev_year": today_date.year - 1 if month_no == 1 else today_date.year,
-        "balance_parts": _balance_parts(scope),
+        "unsorted": editable_transactions(user).filter(IO='expense', category_id__categories_name='unassigned').count(),
+        "home": home.month_budget(scope, today_date),
+        "next_bills": insights.upcoming_bills(scope, days=30)[:5],
     }
+    context["balance_parts"] = _balance_parts(scope)
+    context["stash"] = home.stash(context["balance_parts"])
     return render(request,"expense/dashboard.html",context)
 
 

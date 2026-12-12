@@ -3,19 +3,45 @@
 
 {% block title %}Dashboard{% endblock %}
 
+{% block body_class %}pp-home{% endblock %}
+
+{% block hero %}
+<section class="pp-hero" aria-label="{{ month }} at a glance">
+  <div class="pp-sky">
+    <div class="pp-in">
+      <p class="pp-hi">Hello {{ user_name|default:user.username }} · {{ displayDate }}{% if mn_family_view %} · Family{% endif %}</p>
+      {% if not home.target %}
+      <h1>{{ home.spent|floatformat:0|intcomma }}$</h1>
+      <p class="pp-say">spent in {{ month }}. <a href="{% url 'target_insert' %}">Set a budget</a> to see how much you have left.</p>
+      {% elif home.left >= 0 %}
+      <h1>{{ home.left|floatformat:0|intcomma }}$</h1>
+      <p class="pp-say">left to spend in {{ month }}. {% if home.days > 1 %}That's {{ home.per_day|floatformat:0|intcomma }}$ a day until the {{ home.last|date:"jS" }}.{% else %}Last day of the month.{% endif %}</p>
+      {% else %}
+      <h1>{{ home.over|floatformat:0|intcomma }}$</h1>
+      <p class="pp-say">over budget in {{ month }}, with {{ home.days }} day{{ home.days|pluralize }} to go.</p>
+      {% endif %}
+      <a class="btn btn-primary pp-upload" href="{% url 'trans_page' %}">Upload statements</a>
+    </div>
+  </div>
+  <div class="pp-soil">
+    <div class="pp-in">
+      <p class="pp-stash"><b>Your stash: {{ stash.total|floatformat:0|intcomma }}$</b> <span>1 acorn = {{ stash.acorn|intcomma }}$</span></p>
+      <div class="pp-burrows mn-balance-parts">
+        {% for b in stash.burrows %}
+        <a class="pp-burrow" href="{% url b.url %}" style="--grow: {{ b.grow }}">
+          <span>{{ b.name }}</span>
+          <b>{{ b.value|floatformat:0|intcomma }}$</b>
+          <span class="pp-acorns" aria-hidden="true">{% for i in b.acorns %}<i></i>{% endfor %}</span>
+        </a>
+        {% endfor %}
+      </div>
+    </div>
+  </div>
+</section>
+{% endblock %}
+
 {% block content %}
 <span class="loader" aria-hidden="true"></span>
-
-<div class="mn-page-head">
-  <div>
-    <p class="mn-sub">Hello {{ user_name|default:user.username }} · {{ displayDate }}</p>
-    <h1>{% if mn_family_view %}Family · {% endif %}{{ month }} overview</h1>
-  </div>
-  <div class="d-flex gap-2">
-    <a class="btn btn-outline-secondary d-none d-sm-inline-flex align-items-center gap-2" href="{% url 'monthly_view' %}"><i class="fa-solid fa-calendar-day" aria-hidden="true"></i> Monthly report</a>
-    <a class="btn btn-primary d-inline-flex align-items-center gap-2" href="{% url 'trans_page' %}"><i class="fa-solid fa-file-arrow-up" aria-hidden="true"></i> Upload CSV</a>
-  </div>
-</div>
 
 {% if setup_steps %}
 <section class="card mb-3" aria-label="Getting started" id="mnSetup">
@@ -31,13 +57,16 @@
 </section>
 {% endif %}
 
-{% if unusual or needs_review or bills_week or mn_invites %}
+{% if unusual or needs_review or bills_week or mn_invites or unsorted %}
 <div class="mn-chips">
   {% if mn_invites %}
   <a class="mn-chip mn-chip-ok" href="{% url 'add_account' %}#joint"><i class="fa-solid fa-user-group" aria-hidden="true"></i> <span><strong>{{ mn_invites }}</strong> joint account invitation{{ mn_invites|pluralize }}</span></a>
   {% endif %}
   {% if unusual %}
   <a class="mn-chip mn-chip-warn" href="{% url 'trans_view' %}?unusual=1"><span aria-hidden="true">⚠</span> <span><strong>{{ unusual }}</strong> unusual charge{{ unusual|pluralize }} to check</span></a>
+  {% endif %}
+  {% if unsorted %}
+  <a class="mn-chip mn-chip-warn" href="{% url 'sort_unassigned' %}"><i class="fa-solid fa-list-check" aria-hidden="true"></i> <span><strong>{{ unsorted }}</strong> transaction{{ unsorted|pluralize }} to sort</span></a>
   {% endif %}
   {% if needs_review %}
   <a class="mn-chip mn-chip-info" href="{% url 'trans_view' %}?review=1"><span aria-hidden="true">⚑</span> <span><strong>{{ needs_review }}</strong> auto-categorised to review</span></a>
@@ -50,33 +79,41 @@
 </div>
 {% endif %}
 
-<div class="mn-kpis">
-  <section class="card mn-kpi mn-kpi-hero">
-    <h2>Spent this month</h2>
-    <p class="mn-kpi-value" id="total-spent">…</p>
-    <p class="mn-kpi-note">Budget: <span id="budget-status">…</span></p>
-  </section>
-  <section class="card mn-kpi">
-    <h2>Accounts balance</h2>
-    <p class="mn-kpi-value" id="current-balance">…</p>
-    {% if balance_parts.has_tfsa or balance_parts.has_rrsp %}
-    <ul class="list-unstyled small mb-1 mn-balance-parts">
-      <li><span>Bank accounts</span><b>{{ balance_parts.banks|floatformat:2|intcomma }}$</b></li>
-      <li><span>TFSA</span><b>{{ balance_parts.tfsa|floatformat:2|intcomma }}$</b></li>
-      <li><span>RRSP</span><b>{{ balance_parts.rrsp|floatformat:2|intcomma }}$</b></li>
+<div class="mn-grid-2b">
+  <section class="card">
+    <div class="mn-panel-head">
+      <h2>{{ month }} budget</h2>
+      <a class="mn-hint" href="{% url 'target_insert' %}">Edit budget</a>
+    </div>
+    {% if home.target %}<p class="pp-pace">{{ home.used_pct }}% of the budget used, {{ home.month_pct }}% of the month gone.</p>{% endif %}
+    {% if home.rows %}
+    <ul class="pp-bars">
+      {% for r in home.rows %}{% include "expense/_budget_row.html" %}{% endfor %}
     </ul>
+    {% if home.more %}
+    <details class="pp-more"><summary>Show {{ home.more|length }} more</summary>
+      <ul class="pp-bars">{% for r in home.more %}{% include "expense/_budget_row.html" %}{% endfor %}</ul>
+    </details>
     {% endif %}
-    <p class="mn-kpi-note"><a href="{% url 'accounts_view' %}">See accounts</a>{% if balance_parts.has_tfsa or balance_parts.has_rrsp %} · <a href="{% url 'investments' %}">Investments</a>{% endif %}</p>
+    {% else %}
+    <div class="mn-empty"><h3>Nothing here yet</h3><p>Your categories show up as you spend or set a budget.</p><a class="btn btn-primary btn-sm" href="{% url 'target_insert' %}">Set a budget</a></div>
+    {% endif %}
   </section>
-  <section class="card mn-kpi">
-    <h2>Fixed bills left this month</h2>
-    <p class="mn-kpi-value" id="fixed-fees-remaining">…</p>
-    <p class="mn-kpi-note"><a href="{% url 'insights_view' %}">Upcoming bills</a></p>
-  </section>
-  <section class="card mn-kpi d-none d-sm-block">
-    <h2>To review</h2>
-    <p class="mn-kpi-value">{{ needs_review|intcomma }}</p>
-    <p class="mn-kpi-note"><a href="{% url 'trans_view' %}?review=1">Check categories</a></p>
+  <section class="card">
+    <div class="mn-panel-head">
+      <h2>Next bills</h2>
+      <a class="mn-hint" href="{% url 'insights_view' %}">See all</a>
+    </div>
+    {% if next_bills %}
+    <ul class="pp-list">
+      {% for b in next_bills %}
+      <li><span>{{ b.merchant|title }}<small>{{ b.due|date:"M j" }}</small></span><b>{{ b.typical_amount|floatformat:2|intcomma }}$</b></li>
+      {% endfor %}
+    </ul>
+    {% else %}
+    <p class="text-muted">Bills that repeat show up here once MoneyNut has seen them a few times.</p>
+    {% endif %}
+    <p class="pp-fixed">Fixed bills left this month <b id="fixed-fees-remaining">…</b></p>
   </section>
 </div>
 
@@ -91,7 +128,7 @@
 <div class="mn-grid-2">
   <section class="card">
     <div class="mn-panel-head">
-      <h2>Total spent so far</h2>
+      <h2>Spent so far: {{ home.spent|floatformat:2|intcomma }}$</h2>
       <span class="mn-hint">Adds up day by day</span>
     </div>
     <div id="chartContainer" style="height: 300px; width: 100%;"
@@ -111,27 +148,14 @@
   </section>
 </div>
 
-<div class="mn-grid-2b">
-  <section class="card mn-has-cards">
-    <div class="mn-panel-head">
-      <h2>This month's transactions</h2>
-      <a class="mn-hint" href="{% url 'trans_view' %}">See all</a>
-    </div>
-    <div class="mn-txgrid"><div id="myGrid" style="height: 440px"></div></div>
-    <div class="mn-txcards" id="mnDashCards"></div>
-  </section>
-  <section class="card">
-    <div class="mn-panel-head">
-      <h2>Spent vs target</h2>
-      <a class="mn-hint" href="{% url 'target_insert' %}">Edit targets</a>
-    </div>
-    <div style="max-height: 440px; overflow-y: auto;">
-      <div id="chartContainerBar" style="height: 420px; width: 100%;"
-           data-empty-title="Nothing spent against your targets yet"
-           data-empty-text="Each category's bar fills as you spend this month."></div>
-    </div>
-  </section>
-</div>
+<section class="card mn-has-cards mb-3">
+  <div class="mn-panel-head">
+    <h2>This month's transactions</h2>
+    <a class="mn-hint" href="{% url 'trans_view' %}">See all</a>
+  </div>
+  <div class="mn-txgrid"><div id="myGrid" style="height: 440px"></div></div>
+  <div class="mn-txcards" id="mnDashCards"></div>
+</section>
 {% endblock %}
 
 {% block extra_scripts %}

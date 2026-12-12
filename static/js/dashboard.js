@@ -1,36 +1,9 @@
-async function fetchTotalSpent() {
-  const response = await fetch(
-    window.moneyNutUrl('/expense/dashboard/total_spent'),
-  );
-  const Data = await response.json();
-  document.getElementById('total-spent').innerText = Data;
-  return Data;
-}
-
-async function fetchTotalBalance() {
-  const response = await fetch(
-    window.moneyNutUrl('/expense/dashboard/current_balance'),
-  );
-  const Data = await response.json();
-  document.getElementById('current-balance').innerText = Data;
-  return Data;
-}
-
 async function fetchTotalremaining() {
   const response = await fetch(
     window.moneyNutUrl('/expense/dashboard/fixed_fees_remaining'),
   );
   const Data = await response.json();
   document.getElementById('fixed-fees-remaining').innerText = Data;
-  return Data;
-}
-
-async function fetchStatus() {
-  const response = await fetch(
-    window.moneyNutUrl('/expense/dashboard/this_month_status'),
-  );
-  const Data = await response.json();
-  document.getElementById('budget-status').innerText = Data;
   return Data;
 }
 
@@ -57,36 +30,12 @@ async function fetchTransData() {
   return Data;
 }
 
-async function fetchsubcatData() {
-  const response = await fetch(
-    window.moneyNutUrl(
-      '/expense/dashboard/this_month_spent_sub_categ_percentage',
-    ),
-  );
-  const Data = await response.json();
-  return Data;
-}
-async function fetchsubcatDataInverse() {
-  const response = await fetch(
-    window.moneyNutUrl(
-      '/expense/dashboard/this_month_spent_sub_categ_percentage_inverse',
-    ),
-  );
-  const Data = await response.json();
-  return Data;
-}
-
 async function initGrid() {
-  fetchTotalSpent();
-  fetchTotalBalance();
   fetchTotalremaining();
-  fetchStatus();
 
   const Spent_data = await fetchSpent();
   const Spent_Pie = await fetchBreakdown('group');
 
-  const Subcat_spent = await fetchsubcatData();
-  const Subcat_spent_inverse = await fetchsubcatDataInverse();
 
   var chart = new MNChart('chartContainer', {
     animationEnabled: true,
@@ -123,7 +72,7 @@ async function initGrid() {
         type: 'line',
         markerType: 'square',
         xValueFormatString: 'DD MMM, YYYY',
-        color: '#F08080',
+        color: '#C9551F',
         dataPoints: Spent_data,
       },
     ],
@@ -153,45 +102,6 @@ async function initGrid() {
     ],
   });
   chartPie.render();
-
-  var chartbar = new MNChart('chartContainerBar', {
-    animationEnabled: true,
-    responsive: true,
-    theme: 'light2', //"light1", "dark1", "dark2"
-    title: {
-      text: 'Spent Vs Target',
-      fontSize: 20,
-    },
-    axisY: {
-      interval: 20,
-      suffix: '%',
-    },
-    axisX: {
-      labelAutoFit: true,
-      interval: 1,
-    },
-    toolTip: {
-      shared: true,
-    },
-    data: [
-      {
-        type: 'stackedBar100',
-        toolTipContent: '{label}<br><b>{name}:</b> {y} (#percent%)',
-        showInLegend: true,
-        name: 'Spent ',
-        dataPoints: Subcat_spent,
-      },
-      {
-        type: 'stackedBar100',
-        toolTipContent: '<b>{name}:</b> {y} (#percent%)',
-        showInLegend: true,
-        name: 'Target Remaining',
-        dataPoints: Subcat_spent_inverse,
-      },
-    ],
-  });
-  chartbar.options.height = Subcat_spent.length * 50;
-  chartbar.render();
 
   const gridOptions = {
     // Row Data: The data to be displayed.
