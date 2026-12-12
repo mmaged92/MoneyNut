@@ -130,7 +130,7 @@ class JointAccountTests(TestCase):
         self.a.post("/view/", {"scope": "family", "next": "/"})
         self.assertNotEqual(self.a.session.get("mn_scope"), "family")
 
-    def test_family_budget_is_separate(self):
+    def test_family_budget_stays_in_owners_personal(self):
         self.share_and_accept()
         self.a.post("/view/", {"scope": "family", "next": "/"})
         self.a.post("/target/targetinsert/", {"frequency": "monthly", "categories": "groceries",
@@ -138,11 +138,13 @@ class JointAccountTests(TestCase):
                                                "date_end": date.today().strftime("%Y-%m-%d")})
         fam = familyMemebers.objects.get(user_id=self.alice).family_id
         self.assertTrue(budget_target.objects.filter(family_id=fam).exists(), "Family target not saved as family")
-        # Bob sees it in Family view, nobody sees it in Personal view
+        # Bob sees it in Family only; it stays in Alice's Personal view
         self.b.post("/view/", {"scope": "family", "next": "/"})
         self.assertTrue(self.b.get("/target/targetinsert/all").json())
         self.a.post("/view/", {"scope": "personal", "next": "/"})
-        self.assertEqual(self.a.get("/target/targetinsert/all").json(), [])
+        self.assertEqual(len(self.a.get("/target/targetinsert/all").json()), 1)
+        self.b.post("/view/", {"scope": "personal", "next": "/"})
+        self.assertEqual(self.b.get("/target/targetinsert/all").json(), [])
 
     def test_partner_can_edit_joint_but_not_private(self):
         joint_tx = spend(self.alice, self.joint, 50)
@@ -299,6 +301,10 @@ class FamilyBudgetTests(TestCase):
         self.assertEqual(float(t.target), 650)
         self.assertEqual(float(inc.Expected_income), 3100)
         self.b.delete("/saving/income/delete_income", json.dumps({"income_id": inc.id}), content_type="application/json")
+        # Bob's delete only takes it out of Family; Alice keeps her income
+        self.assertEqual(self.b.get("/saving/income/income_get").json(), [])
+        self.assertEqual(len(self.a.get("/saving/income/income_get").json()), 1)
+        self.a.delete("/saving/income/delete_income", json.dumps({"income_id": [inc.id]}), content_type="application/json")
         self.assertFalse(expectedIncome.objects.filter(id=inc.id).exists())
 
     def test_partner_cannot_touch_personal_target(self):
@@ -319,34 +325,59 @@ class FamilyBudgetTests(TestCase):
         rows = self.b.get("/expense/annual_view/annual_Expected_income/").json()
         self.assertEqual(rows[date.today().month - 1]["y"], 0)
 
+        # ...and Alice's own Personal view still counts it
+        rows = self.a.get("/expense/annual_view/annual_Expected_income/").json()
+        self.assertEqual(rows[date.today().month - 1]["y"], 3000)
+
+    def test_adding_the_same_row_to_family_does_not_count_it_twice(self):
+        self.add_target(self.a, family=False)
+        self.add_target(self.a, family=True)
+        rows = self.a.get("/target/targetinsert/all").json()
+        self.assertEqual([r["shared"] for r in rows], [True])
+
+    def test_share_saving_targets_and_goals(self):
+        from saving.models import SavingGoal, SavingTarget
+        target = SavingTarget.objects.create(user_id=self.alice, frequency="monthly", Saving_target=500, date=self.first)
+        goal = SavingGoal.objects.create(user_id=self.alice, Goal_name="Trip", Goal=1000, due_date=self.first)
+        self.b.post("/view/", {"scope": "family", "next": "/"})
+        for url, get, row in (("/saving/share", "/saving/saving_target_get", target),
+                              ("/saving/goal/share", "/saving/goal/goal_get", goal)):
+            self.assertEqual(self.b.get(get).json(), [])
+            self.a.post(url, json.dumps({"ids": [row.id], "family": True}), content_type="application/json")
+            self.assertEqual(len(self.b.get(get).json()), 1)
+            self.assertEqual(len(self.a.get(get).json()), 1)
+            self.a.post(url, json.dumps({"ids": [row.id], "family": False}), content_type="application/json")
+            self.assertEqual(self.b.get(get).json(), [])
+            self.assertEqual(len(self.a.get(get).json()), 1)
+
     def test_checkbox_shows_once_there_is_a_joint_account(self):
         self.assertContains(self.a.get("/saving/income"), 'name="family"')
         loner = self.client_class()
         register(loner, "solo")
         self.assertNotContains(loner.get("/saving/income"), 'name="family"')
 
-    def test_move_existing_income_and_targets_to_family_and_back(self):
+    def test_share_existing_income_and_targets_and_stop(self):
         from saving.models import expectedIncome
         self.add_target(self.a, family=False)
         self.add_income(self.a, family=False)
         t = budget_target.objects.get(user_id=self.alice, family_id=None)
         incomes = list(expectedIncome.objects.filter(user_id=self.alice, family_id=None).values_list("id", flat=True))
-        self.a.post("/target/targetinsert/move_family", json.dumps({"ids": [t.id], "family": True}), content_type="application/json")
-        self.a.post("/saving/income/move_family", json.dumps({"ids": incomes, "family": True}), content_type="application/json")
+        self.a.post("/target/targetinsert/share", json.dumps({"ids": [t.id], "family": True}), content_type="application/json")
+        self.a.post("/saving/income/share", json.dumps({"ids": incomes, "family": True}), content_type="application/json")
         t.refresh_from_db()
         self.assertEqual(t.family_id_id, self.fam.id)
         self.assertEqual(expectedIncome.objects.filter(family_id=self.fam).count(), len(incomes))
-        # Bob sees them in Family and can move one back to his own personal budget
+        # Bob sees them in Family; if he stops sharing one, it is still Alice's
         self.b.post("/view/", {"scope": "family", "next": "/"})
         self.assertEqual(len(self.b.get("/target/targetinsert/all").json()), 1)
-        self.b.post("/target/targetinsert/move_family", json.dumps({"ids": [t.id], "family": False}), content_type="application/json")
+        self.b.post("/target/targetinsert/share", json.dumps({"ids": [t.id], "family": False}), content_type="application/json")
         t.refresh_from_db()
         self.assertIsNone(t.family_id)
-        self.assertEqual(t.user_id, self.bob)
+        self.assertEqual(t.user_id, self.alice)
 
-    def test_cannot_move_someone_elses_personal_rows(self):
+    def test_cannot_share_someone_elses_personal_rows(self):
         self.add_target(self.a, family=False)
         t = budget_target.objects.get(user_id=self.alice, family_id=None)
-        self.b.post("/target/targetinsert/move_family", json.dumps({"ids": [t.id], "family": True}), content_type="application/json")
+        self.b.post("/target/targetinsert/share", json.dumps({"ids": [t.id], "family": True}), content_type="application/json")
         t.refresh_from_db()
         self.assertIsNone(t.family_id)

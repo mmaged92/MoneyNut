@@ -59,7 +59,7 @@
 <div class='row card-container'>
     <div class = 'col-12'>
         <div class = 'card-sg-2'>
-            <div class="d-flex align-items-center"> <p class="heading mb-0 me-2">Goals View</h1><i class="fa-solid fa-trash" id = 'deleteallgoals'></i></div>
+            <div class="d-flex flex-wrap gap-2 align-items-center"> <p class="heading mb-0 me-2">Goals View</h1><i class="fa-solid fa-trash" id = 'deleteallgoals'></i>{% url 'share_goals' as share_url %}{% include "_family_rows.html" with id_field="goal_id" %}</div>
                 <div id="myGridtsavingGoal" style="height: 780px"></div>
         </div>
     </div>
@@ -74,6 +74,7 @@
 {% block extra_scripts %}
 
 {% load static %}  
+<script src="{% static 'js/family_rows.js' %}" defer></script>
 <script src="{% static 'js/saving_goal.js' %}" defer></script>
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.js"></script>
 <script src="{% static 'js/mncharts.js' %}"></script>

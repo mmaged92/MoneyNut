@@ -9,7 +9,8 @@ import json
 from .models import SavingTarget, SavingGoal, expectedIncome
 from accounts.models import Accounts
 from family.models import familyMemebers
-from budgetapp.scope import get_scope, visible_accounts, family_for_request
+from budgetapp.scope import (add_row, delete_rows, family_for_request, get_scope, row_family_info, share_rows,
+                             visible_accounts)
 from django.urls import reverse
 from . import income_detect
 month_dict = {
@@ -25,23 +26,20 @@ distribution = ['-- Select frequency --','annually','monthly','semi-monthly' ,'b
 
 def saving_target_insert(user,freq, saving_amount, start_date, date_end, family=None):
     date = start_date
-    family_id = family
     if freq == "monthly":
         while(date<=date_end):
             year = date.year
             month = date.month
             month = month_dict[month]
             
-            if not SavingTarget.objects.filter(user_id=user,family_id=family,frequency= freq, month=month,year=year,Saving_target=saving_amount,date=date).exists():
-                SavingTarget.objects.create(user_id=user,frequency= freq, month=month,year=year,Saving_target=saving_amount,date=date,family_id=family_id)
+            add_row(SavingTarget, user, family, frequency= freq, month=month,year=year,Saving_target=saving_amount,date=date)
             date = date + relativedelta(months=1)
 
     elif freq == "annually":
         while(date<=date_end):
             year = date.year
             month = None                
-            if not SavingTarget.objects.filter(user_id=user,family_id=family,frequency= freq, month=month,year=year,Saving_target=saving_amount,date=date).exists():
-                SavingTarget.objects.create(user_id=user,frequency= freq, month=month,year=year,Saving_target=saving_amount,date=date,family_id=family_id)
+            add_row(SavingTarget, user, family, frequency= freq, month=month,year=year,Saving_target=saving_amount,date=date)
                                             
             date = date + relativedelta(years=1)
 
@@ -51,16 +49,14 @@ def saving_target_insert(user,freq, saving_amount, start_date, date_end, family=
             year = date.year
             month = date.month
             month = month_dict[month]
-            if not SavingTarget.objects.filter(user_id=user,family_id=family,frequency= freq, month=month,year=year,Saving_target=saving_amount,date=date).exists():
-                SavingTarget.objects.create(user_id=user,frequency= freq, month=month,year=year,Saving_target=saving_amount,date=date,family_id=family_id)
+            add_row(SavingTarget, user, family, frequency= freq, month=month,year=year,Saving_target=saving_amount,date=date)
             date = date + timedelta(days=14)
     elif freq == "semi-monthly":
         while(date<date_end):
             year = date.year
             month = date.month
             month = month_dict[month]
-            if not SavingTarget.objects.filter(user_id=user,family_id=family,frequency= freq, month=month,year=year,Saving_target=saving_amount,date=date).exists():
-                SavingTarget.objects.create(user_id=user,frequency= freq, month=month,year=year,Saving_target=saving_amount,date=date,family_id=family_id)
+            add_row(SavingTarget, user, family, frequency= freq, month=month,year=year,Saving_target=saving_amount,date=date)
             if date.day == 15:
                 date = date + relativedelta(months=1)
                 date = date.replace(day=1) - timedelta(days=1)
@@ -116,11 +112,11 @@ def saving_target_get(request):
     saving_targets = SavingTarget.objects.filter(get_scope(request).sq)
     target_list = []
     
-    for target in saving_targets:
+    for target in saving_targets.select_related('user_id'):
           
         target_list.append({'year': target.year, 'month':target.month ,'Saving_target':target.Saving_target, 
                             'frequency':target.frequency, 'saving_target_id':target.id,
-                        'date':target.date})            
+                        'date':target.date, **row_family_info(target, user)})
     return JsonResponse(target_list, safe=False)
 
 
@@ -135,13 +131,8 @@ def delete_saving(request):
     if request.method == 'DELETE':
         data = json.loads(request.body)
         saving_target_id = data.get('target_id')
-        try:
-            update = get_object_or_404(SavingTarget.objects.filter(get_scope(request).sq), id=saving_target_id)
-            update.delete()
-        except:
-            for id in saving_target_id:
-                update = get_object_or_404(SavingTarget.objects.filter(get_scope(request).sq), id=id)
-                update.delete()
+        ids = saving_target_id if isinstance(saving_target_id, list) else [saving_target_id]
+        delete_rows(SavingTarget.objects.filter(get_scope(request).sq, id__in=ids), user)
         return JsonResponse({'status': 'deleted'})
     return JsonResponse({'error': 'Invalid method'}, status=405)
 
@@ -199,14 +190,12 @@ def freq_update(request):
 def income_insert(user,freq, amount, start_date, date_end, family=None):
     date = start_date
 
-    family_id = family
     if freq == "monthly":
         while(date<=date_end):
             year = date.year
             month = date.month
             month = month_dict[month]
-            if not expectedIncome.objects.filter(user_id=user,family_id=family,frequency= freq, month=month,year=year,Expected_income=amount,date=date).exists():
-                expectedIncome.objects.create(user_id=user,frequency= freq, month=month,year=year,Expected_income=amount,date=date,family_id=family_id)
+            add_row(expectedIncome, user, family, frequency= freq, month=month,year=year,Expected_income=amount,date=date)
             date = date + relativedelta(months=1)
 
         return redirect("income_view")
@@ -214,8 +203,7 @@ def income_insert(user,freq, amount, start_date, date_end, family=None):
         while(date<=date_end):
             year = date.year
             month = None
-            if not expectedIncome.objects.filter(user_id=user,family_id=family,frequency= freq, month=month,year=year,Expected_income=amount,date=date).exists():
-                expectedIncome.objects.create(user_id=user,frequency= freq, month=month,year=year,Expected_income=amount,date=date,family_id=family_id)
+            add_row(expectedIncome, user, family, frequency= freq, month=month,year=year,Expected_income=amount,date=date)
                                             
             date = date + relativedelta(years=1)
         return redirect("income_view")
@@ -224,8 +212,7 @@ def income_insert(user,freq, amount, start_date, date_end, family=None):
             year = date.year
             month = date.month
             month = month_dict[month]
-            if not expectedIncome.objects.filter(user_id=user,family_id=family,frequency= freq, month=month,year=year,Expected_income=amount,date=date).exists():
-                expectedIncome.objects.create(user_id=user,frequency= freq, month=month,year=year,Expected_income=amount,date=date,family_id=family_id)
+            add_row(expectedIncome, user, family, frequency= freq, month=month,year=year,Expected_income=amount,date=date)
             date = date + timedelta(days=14)
 
         return redirect("income_view")
@@ -234,8 +221,7 @@ def income_insert(user,freq, amount, start_date, date_end, family=None):
             year = date.year
             month = date.month
             month = month_dict[month]
-            if not expectedIncome.objects.filter(user_id=user,family_id=family,frequency= freq, month=month,year=year,Expected_income=amount,date=date).exists():
-                expectedIncome.objects.create(user_id=user,frequency= freq, month=month,year=year,Expected_income=amount,date=date,family_id=family_id)
+            add_row(expectedIncome, user, family, frequency= freq, month=month,year=year,Expected_income=amount,date=date)
             if date.day == 15:
                 date = date + relativedelta(months=1)
                 date = date.replace(day=1) - timedelta(days=1)
@@ -303,11 +289,11 @@ def income_get(request):
     Incomes = expectedIncome.objects.filter(get_scope(request).sq)
     income_list = []
     
-    for income in Incomes:
+    for income in Incomes.select_related('user_id'):
           
         income_list.append({'year': income.year, 'month':income.month ,'income':income.Expected_income, 
                             'frequency':income.frequency, 'income_id':income.id
-                        , 'date':income.date})            
+                        , 'date':income.date, **row_family_info(income, user)})
     return JsonResponse(income_list, safe=False)
 
 
@@ -323,13 +309,8 @@ def delete_income(request):
     if request.method == 'DELETE':
         data = json.loads(request.body)
         income_id = data.get('income_id')
-        try:
-            update = get_object_or_404(expectedIncome.objects.filter(get_scope(request).sq), id=income_id)
-            update.delete()
-        except:
-            for id in income_id:
-                update = get_object_or_404(expectedIncome.objects.filter(get_scope(request).sq), id=id)
-                update.delete()
+        ids = income_id if isinstance(income_id, list) else [income_id]
+        delete_rows(expectedIncome.objects.filter(get_scope(request).sq, id__in=ids), user)
         return JsonResponse({'status': 'deleted'})
     return JsonResponse({'error': 'Invalid method'}, status=405)
 
@@ -356,7 +337,7 @@ def income_date_update(request):
         newValue = data.get('newValue')
         date= datetime.strptime(newValue, "%Y-%m-%d")
         year = date.year
-        month= date.month
+        month= month_dict[date.month]
         income_id = data.get('income_id')
         update = get_object_or_404(expectedIncome.objects.filter(get_scope(request).sq), id=income_id)
         update.date = newValue
@@ -397,18 +378,16 @@ def income_freq_update(request):
 #######################################Goal############################################
 
 def setSavingGoal(user, goal_name, goal_amount,account_name, due_date,create_date, family=None):
-    family_id = family
-    if not SavingGoal.objects.filter(user_id=user, family_id=family, Goal_name=goal_name, Goal=goal_amount, due_date=due_date,create_date=create_date,Account=account_name):
-        SavingGoal.objects.create(user_id=user, Goal_name=goal_name, Goal=goal_amount, due_date=due_date,create_date=create_date,Account=account_name,family_id=family_id)
-        return redirect("goal_view")
+    add_row(SavingGoal, user, family, Goal_name=goal_name, Goal=goal_amount, due_date=due_date, create_date=create_date, Account=account_name)
     return redirect("goal_view")
 
 def goal_table_get(scope):
     goal_list = []
-    goals = SavingGoal.objects.filter(scope.sq)
+    goals = SavingGoal.objects.filter(scope.sq).select_related('user_id', 'Account')
     for goal in goals:
         goal_list.append({"goal_id":goal.id, "Due_date":goal.due_date, "Goal_target":goal.Goal
-                          ,"Goal_name": goal.Goal_name, "Goal_created_on":goal.create_date, "Account":goal.Account.account_name})
+                          ,"Goal_name": goal.Goal_name, "Goal_created_on":goal.create_date, "Account":goal.Account.account_name if goal.Account else "",
+                          **row_family_info(goal, scope.user)})
     return goal_list
 
 @login_required
@@ -452,13 +431,8 @@ def goal_delete(request):
         user= request.user
         data = json.loads(request.body)
         goal_id = data.get('goal_id')
-        try:
-            update = get_object_or_404(SavingGoal.objects.filter(get_scope(request).sq), id=goal_id)
-            update.delete()
-        except:
-            for id in goal_id:
-                update = get_object_or_404(SavingGoal.objects.filter(get_scope(request).sq), id=id)
-                update.delete()
+        ids = goal_id if isinstance(goal_id, list) else [goal_id]
+        delete_rows(SavingGoal.objects.filter(get_scope(request).sq, id__in=ids), user)
         return JsonResponse({'status': 'deleted'})
     return JsonResponse({'error': 'Invalid method'}, status=405)      
 
@@ -479,7 +453,7 @@ def goal_name_update(request):
 @login_required
 def get_accounts(request):   
     user=request.user
-    accounts = Accounts.objects.filter(user_id=user)
+    accounts = visible_accounts(user)
     account_list = []
     for account in accounts:
         account_list.append(account.account_name)
@@ -509,7 +483,9 @@ def goal_account_update(request):
         goal_id = data.get('goal_id')
         newValue = data.get('newValue')
         
-        new_account_id = Accounts.objects.get(user_id=user,account_name=newValue)
+        new_account_id = visible_accounts(user).filter(account_name=newValue).first()
+        if new_account_id is None:
+            return JsonResponse({'error': 'Unknown account'}, status=400)
         update = get_object_or_404(SavingGoal.objects.filter(get_scope(request).sq), id=goal_id)
         update.Account = new_account_id
         update.save()
@@ -533,21 +509,15 @@ def goal_due_date_update(request):
 
 
 @login_required
-def move_family(request):
-    """Move selected rows between the personal and the Family budget (POST JSON {ids, family})."""
-    import json as _json
-    from budgetapp.scope import get_scope as _gs
-    if request.method != 'POST':
-        return JsonResponse({'error': 'Invalid method'}, status=405)
-    data = _json.loads(request.body or "{}")
-    ids = [int(i) for i in data.get('ids', []) if str(i).isdigit()]
-    scope = _gs(request)
-    if not scope.family:
-        return JsonResponse({'error': 'Share an account first to have a Family budget.'}, status=400)
-    rows = expectedIncome.objects.filter(scope.sq, id__in=ids)
-    if data.get('family'):
-        moved = rows.update(family_id=scope.family)
-    else:
-        # Back to personal: the person moving it becomes its owner.
-        moved = rows.update(family_id=None, user_id=request.user)
-    return JsonResponse({'moved': moved})
+def share_income(request):
+    return share_rows(request, lambda scope: expectedIncome.objects.filter(scope.sq))
+
+
+@login_required
+def share_saving_targets(request):
+    return share_rows(request, lambda scope: SavingTarget.objects.filter(scope.sq))
+
+
+@login_required
+def share_goals(request):
+    return share_rows(request, lambda scope: SavingGoal.objects.filter(scope.sq))

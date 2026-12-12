@@ -161,3 +161,10 @@ h1, .h1, .mn-page-head h1, .mn-auth-card h1, .mn-panel-head h2, .heading, .heade
 @media (max-width: 767.98px) {
   .mn-main a.btn { display: inline-flex; align-items: center; justify-content: center; gap: .3em; }
 }
+.pp-spent { margin: 0 0 16px; font-size: 18px; }
+.pp-spent b { font-family: var(--pp-display); font-weight: 900; font-size: 34px; line-height: 1; letter-spacing: .022em; margin-right: 2px; }
+@media (max-width: 767.98px) {
+  .pp-sky { height: 480px; }
+  .pp-spent { margin-top: 10px; font-size: 16px; }
+  .pp-spent b { font-size: 30px; }
+}

@@ -3,7 +3,10 @@
 Personal: everything the user owns, plus accounts other people shared with them
           (joint accounts), plus every transaction on those accounts.
 Family:   only joint accounts (shared and accepted, in either direction), with the
-          household's own budget targets, saving targets, goals and expected income.
+          budget targets, saving targets, goals and expected income people chose to share.
+
+Sharing a budget / income / saving row never moves it: ``family_id`` means "also show
+this in Family". The row always stays in its owner's Personal view.
 
 Transactions keep the category of whoever categorised them, so reports match
 categories by name (categories_name / category_name), never by row id.
@@ -56,8 +59,8 @@ class Scope:
             # My own transactions, plus anything on a joint account (mine or shared with me).
             self.tq = Q(user_id=user) | Q(Accounts_id__in=joint)
             self.aq = Q(user_id=user) | Q(id__in=joint)
-            self.bq = Q(user_id=user, family_id__isnull=True)
-            self.sq = Q(user_id=user, family_id__isnull=True)
+            self.bq = Q(user_id=user)
+            self.sq = Q(user_id=user)
 
     @property
     def is_family(self):
@@ -144,3 +147,44 @@ def family_for_request(request):
     if request.POST.get("family_present"):
         return scope.family if request.POST.get("family") else None
     return scope.family_for_new_rows()
+
+
+def add_row(model, user, family, **fields):
+    """Add a budget / income / saving row unless the user already has the same one.
+    With ``family``, an existing personal row is shared instead of being added twice."""
+    row = model.objects.filter(user_id=user, **fields).first()
+    if row is None:
+        return model.objects.create(user_id=user, family_id=family, **fields), True
+    if family and row.family_id_id is None:
+        row.family_id = family
+        row.save(update_fields=["family_id"])
+    return row, False
+
+
+def delete_rows(rows, user):
+    """Delete the user's own rows. Someone else's shared row only leaves the Family view:
+    its owner keeps it in Personal."""
+    rows.exclude(user_id=user).update(family_id=None)
+    rows.filter(user_id=user).delete()
+
+
+def row_family_info(row, user):
+    """What the tables show about sharing: is it in Family, and whose is it."""
+    return {"shared": row.family_id_id is not None,
+            "owner": "You" if row.user_id_id == user.id else (row.user_id.first_name or row.user_id.username)}
+
+
+def share_rows(request, rows_for):
+    """POST JSON {ids, family}: show the selected rows in Family too, or stop showing them there.
+    ``rows_for(scope)`` returns the rows this user may change. The owner never changes."""
+    import json
+    from budgetapp.jsonresponse import JsonResponse
+    if request.method != 'POST':
+        return JsonResponse({'error': 'Invalid method'}, status=405)
+    data = json.loads(request.body or "{}")
+    ids = [int(i) for i in data.get('ids', []) if str(i).isdigit()]
+    scope = get_scope(request)
+    if not scope.family:
+        return JsonResponse({'error': 'Share an account first to have a Family view.'}, status=400)
+    changed = rows_for(scope).filter(id__in=ids).update(family_id=scope.family if data.get('family') else None)
+    return JsonResponse({'changed': changed})

@@ -47,11 +47,7 @@ async function income_update(newValue, income_id) {
       body: JSON.stringify({ newValue, income_id }),
     },
   );
-  const result = await response.json();
-  const rowNode = gridOptions.api.getRowNode(String(income_id));
-  if (rowNode) {
-    rowNode.setDataValue('income', data.new_value);
-  }
+  if (!response.ok) window.mnToast?.('Could not save that change');
 }
 
 async function freq_update(newValue, income_id, year, month) {
@@ -69,11 +65,7 @@ async function freq_update(newValue, income_id, year, month) {
       body: JSON.stringify({ newValue, income_id, year, month }),
     },
   );
-  const result = await response.json();
-  const rowNode = gridOptions.api.getRowNode(String(income_id));
-  if (rowNode) {
-    rowNode.setDataValue('frequency', data.new_value);
-  }
+  if (!response.ok) window.mnToast?.('Could not save that change');
 }
 
 async function date_update(newValue, income_id) {
@@ -91,11 +83,7 @@ async function date_update(newValue, income_id) {
       body: JSON.stringify({ newValue, income_id }),
     },
   );
-  const result = await response.json();
-  const rowNode = gridOptions.api.getRowNode(String(income_id));
-  if (rowNode) {
-    rowNode.setDataValue('date', data.new_value);
-  }
+  if (!response.ok) window.mnToast?.('Could not save that change');
 }
 
 function getCookie(name) {
@@ -141,6 +129,7 @@ async function initGrid() {
       { field: 'date', filter: true, editable: true },
       { field: 'income_id', hide: true },
 
+      ...window.mnFamilyColumn(),
       {
         field: ' ',
         cellRenderer: (params) => {
@@ -162,7 +151,7 @@ async function initGrid() {
         );
       }
       if (params.colDef.field === 'income') {
-        saving_tagert_update(params.newValue, params.data.income_id);
+        income_update(params.newValue, params.data.income_id);
       }
 
       if (params.colDef.field === 'date') {
@@ -183,20 +172,4 @@ initGrid();
 document.getElementById('deleteallincomes').addEventListener('click', () => {
   const selectedData = gridApi.getSelectedRows().map((row) => row.income_id);
   confirm_delete_income(selectedData);
-});
-
-
-// Move selected rows to the Family budget (or back to Personal).
-document.getElementById('mnMoveIncome')?.addEventListener('click', async (e) => {
-  const ids = gridApi.getSelectedRows().map((row) => row.income_id);
-  if (!ids.length) { if (window.mnToast) window.mnToast('Tick the rows to move first'); return; }
-  const toFamily = e.currentTarget.dataset.family === '1';
-  const res = await fetch(window.moneyNutUrl('/saving/income/move_family'), {
-    method: 'POST',
-    headers: { 'X-CSRFToken': getCookie('moneynut_csrftoken'), 'Content-Type': 'application/json' },
-    body: JSON.stringify({ ids, family: toFamily }),
-  });
-  const data = await res.json();
-  if (window.mnToast) window.mnToast(res.ok ? `Moved ${data.moved} to ${toFamily ? 'Family' : 'Personal'}` : (data.error || 'Could not move'));
-  if (res.ok) setTimeout(() => window.location.reload(), 900);
 });

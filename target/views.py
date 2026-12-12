@@ -8,7 +8,7 @@ from django.contrib.auth.decorators import login_required
 from datetime import datetime, timedelta
 from dateutil.relativedelta import relativedelta
 from family.models import familyMemebers
-from budgetapp.scope import get_scope, visible_accounts, family_for_request
+from budgetapp.scope import add_row, delete_rows, family_for_request, get_scope, row_family_info, share_rows
 
 month_dict = {
     1: "January", 2: "February", 3: "March", 4: "April", 5: "May", 6: "June",
@@ -270,8 +270,7 @@ def target_insert(request):
                 year = date.year
                 month=date.month
                 month = month_dict[month]
-                if not budget_target.objects.filter(user_id=user,family_id=family_id,frequency= freq, month=month,year=year,category_id=category,target=amount,date=date).exists():
-                    budget_target.objects.create(user_id=user,frequency= freq, month=month,year=year,category_id=category,target=amount,date=date,family_id=family_id)
+                add_row(budget_target, user, family_id, frequency= freq, month=month,year=year,category_id=category,target=amount,date=date)
                 date = date + relativedelta(months=1)
 
             return redirect("target_insert")    
@@ -280,8 +279,7 @@ def target_insert(request):
             while(date<=date_end):
                 year = date.year
                 month = None                
-                if not budget_target.objects.filter(user_id=user,family_id=family_id,frequency= freq, month=month,year=year,category_id=category,target=amount,date=date).exists():
-                    budget_target.objects.create(user_id=user,frequency= freq, month=month,year=year,category_id=category,target=amount,date=date,family_id=family_id)
+                add_row(budget_target, user, family_id, frequency= freq, month=month,year=year,category_id=category,target=amount,date=date)
                                             
                 date = date + relativedelta(years=1)
             return redirect("target_insert")  
@@ -290,8 +288,7 @@ def target_insert(request):
                 year = date.year
                 month=date.month
                 month = month_dict[month]
-                if not budget_target.objects.filter(user_id=user,family_id=family_id,frequency= freq, month=month,year=year,category_id=category,target=amount,date=date).exists():
-                    budget_target.objects.create(user_id=user,frequency= freq, month=month,year=year,category_id=category,target=amount,date=date,family_id=family_id)
+                add_row(budget_target, user, family_id, frequency= freq, month=month,year=year,category_id=category,target=amount,date=date)
                 date = date + timedelta(days=14)
             return redirect("target_insert")  
     categories = categories_table.objects.filter(user_id=user).exclude(categories_name__in=['credit card payment', 'refund or cashback','unassigned','transfer','income'])
@@ -311,20 +308,20 @@ def target_delete(request):
         data = json.loads(request.body)
         target_id = data.get('target_id')
         ids = target_id if isinstance(target_id, list) else [target_id]
-        budget_target.objects.filter(get_scope(request).bq, id__in=ids).delete()
+        delete_rows(budget_target.objects.filter(get_scope(request).bq, id__in=ids), request.user)
         return redirect('target_insert')
     return JsonResponse({'error': 'Invalid method'}, status=405)   
 
 @login_required
 def target_get(request):
     user= request.user
-    targets = budget_target.objects.filter(get_scope(request).bq)
+    targets = budget_target.objects.filter(get_scope(request).bq).select_related('user_id', 'category_id')
     target_list = []
     
     for target in targets:
         target_list.append({'year': target.year, 'month':target.month, 'category':target.category_id.categories_name
                         ,'target':target.target, 'frequency':target.frequency, 'target_id':target.id
-                        , 'date':target.date})            
+                        , 'date':target.date, **row_family_info(target, user)})
     return JsonResponse(target_list, safe=False)
 
 
@@ -336,8 +333,10 @@ def category_update_target(request):
         data = json.loads(request.body)
         newValue = data.get('newValue')
         target_id = data.get('target_id')
-        newcategory = categories_table.objects.get(user_id=user,categories_name = newValue)
         update = get_object_or_404(budget_target.objects.filter(get_scope(request).bq), id=target_id)
+        # A shared target keeps using its owner's categories when they have one with this name.
+        newcategory = (categories_table.objects.filter(user_id=update.user_id, categories_name=newValue).first()
+                       or get_object_or_404(categories_table, user_id=user, categories_name=newValue))
         update.category_id = newcategory
         update.save()
         return JsonResponse({'status': 'modified','newValue':newValue})
@@ -478,21 +477,5 @@ def main_category_delete(request):
 
 
 @login_required
-def move_family(request):
-    """Move selected rows between the personal and the Family budget (POST JSON {ids, family})."""
-    import json as _json
-    from budgetapp.scope import get_scope as _gs
-    if request.method != 'POST':
-        return JsonResponse({'error': 'Invalid method'}, status=405)
-    data = _json.loads(request.body or "{}")
-    ids = [int(i) for i in data.get('ids', []) if str(i).isdigit()]
-    scope = _gs(request)
-    if not scope.family:
-        return JsonResponse({'error': 'Share an account first to have a Family budget.'}, status=400)
-    rows = budget_target.objects.filter(scope.bq, id__in=ids)
-    if data.get('family'):
-        moved = rows.update(family_id=scope.family)
-    else:
-        # Back to personal: the person moving it becomes its owner.
-        moved = rows.update(family_id=None, user_id=request.user)
-    return JsonResponse({'moved': moved})
+def share_targets(request):
+    return share_rows(request, lambda scope: budget_target.objects.filter(scope.bq))

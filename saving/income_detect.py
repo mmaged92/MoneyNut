@@ -91,8 +91,10 @@ def add_to_expected(user, key, today=None, family=None):
         return 0
     added = 0
     for when in source["next_dates"]:
-        if expectedIncome.objects.filter(user_id=user, family_id=family, date=when,
-                                         Expected_income=source["typical_amount"]).exists():
+        same = expectedIncome.objects.filter(user_id=user, date=when, Expected_income=source["typical_amount"])
+        if same.exists():
+            if family:  # already in Personal: show it in Family too
+                added += same.filter(family_id=None).update(family_id=family)
             continue
         expectedIncome.objects.create(user_id=user, family_id=family,
                                       frequency=source["frequency_code"], date=when,

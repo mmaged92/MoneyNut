@@ -80,3 +80,4 @@ class HomeTests(TestCase):
                                      date=today.replace(day=1))
         self.spend("gas", 80, today)
         self.assertContains(self.client.get("/expense/dashboard/"), "over budget in")
+        self.assertContains(self.client.get("/expense/dashboard/"), "spent so far")

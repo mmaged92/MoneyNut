@@ -43,11 +43,7 @@ async function saving_tagert_update(newValue, saving_target_id) {
       body: JSON.stringify({ newValue, saving_target_id }),
     },
   );
-  const result = await response.json();
-  const rowNode = gridOptions.api.getRowNode(String(saving_target_id));
-  if (rowNode) {
-    rowNode.setDataValue('Saving_target', data.new_value);
-  }
+  if (!response.ok) window.mnToast?.('Could not save that change');
 }
 
 async function freq_update(newValue, saving_target_id, year, month) {
@@ -59,10 +55,7 @@ async function freq_update(newValue, saving_target_id, year, month) {
     },
     body: JSON.stringify({ newValue, saving_target_id, year, month }),
   });
-  const rowNode = gridOptions.api.getRowNode(String(saving_target_id));
-  if (rowNode) {
-    rowNode.setDataValue('frequency', data.new_value);
-  }
+  if (!response.ok) window.mnToast?.('Could not save that change');
 }
 
 async function date_update(newValue, saving_target_id) {
@@ -74,10 +67,7 @@ async function date_update(newValue, saving_target_id) {
     },
     body: JSON.stringify({ newValue, saving_target_id }),
   });
-  const rowNode = gridOptions.api.getRowNode(String(saving_target_id));
-  if (rowNode) {
-    rowNode.setDataValue('date', data.new_value);
-  }
+  if (!response.ok) window.mnToast?.('Could not save that change');
 }
 
 function getCookie(name) {
@@ -122,6 +112,7 @@ async function initGrid() {
       },
       { field: 'date', filter: true, editable: true },
       { field: 'saving_target_id', hide: true },
+      ...window.mnFamilyColumn(),
       {
         field: ' ',
         cellRenderer: (params) => {

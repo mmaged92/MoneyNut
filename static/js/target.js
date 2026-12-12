@@ -71,10 +71,7 @@ async function category_update_target(newValue, category_id, target_id) {
       body: JSON.stringify({ newValue, category_id, target_id }),
     },
   );
-  const rowNode = gridOptions.api.getRowNode(String(target_id));
-  if (rowNode) {
-    rowNode.setDataValue('category', data.new_value);
-  }
+  if (!response.ok) window.mnToast?.('Could not save that change');
 }
 
 async function tagert_update(newValue, target_id) {
@@ -89,11 +86,7 @@ async function tagert_update(newValue, target_id) {
       body: JSON.stringify({ newValue, target_id }),
     },
   );
-  const result = await response.json();
-  const rowNode = gridOptions.api.getRowNode(String(target_id));
-  if (rowNode) {
-    rowNode.setDataValue('target', data.new_value);
-  }
+  if (!response.ok) window.mnToast?.('Could not save that change');
 }
 
 async function freq_update(newValue, target_id, year, month) {
@@ -108,11 +101,7 @@ async function freq_update(newValue, target_id, year, month) {
       body: JSON.stringify({ newValue, target_id, year, month }),
     },
   );
-  const result = await response.json();
-  const rowNode = gridOptions.api.getRowNode(String(target_id));
-  if (rowNode) {
-    rowNode.setDataValue('frequency', data.new_value);
-  }
+  if (!response.ok) window.mnToast?.('Could not save that change');
 }
 
 async function date_update(newValue, target_id) {
@@ -127,11 +116,7 @@ async function date_update(newValue, target_id) {
       body: JSON.stringify({ newValue, target_id }),
     },
   );
-  const result = await response.json();
-  const rowNode = gridOptions.api.getRowNode(String(target_id));
-  if (rowNode) {
-    rowNode.setDataValue('date', data.new_value);
-  }
+  if (!response.ok) window.mnToast?.('Could not save that change');
 }
 
 function getCookie(name) {
@@ -188,6 +173,7 @@ async function initGrid() {
       { field: 'date', filter: true, editable: true },
       { field: 'category_id', hide: true },
       { field: 'target_id', hide: true },
+      ...window.mnFamilyColumn(),
       {
         field: ' ',
         cellRenderer: (params) => {
@@ -236,20 +222,4 @@ initGrid();
 document.getElementById('deletealltarget').addEventListener('click', () => {
   const selectedData = gridApi.getSelectedRows().map((row) => row.target_id);
   confirm_delete_target(selectedData);
-});
-
-
-// Move selected rows to the Family budget (or back to Personal).
-document.getElementById('mnMoveTarget')?.addEventListener('click', async (e) => {
-  const ids = gridApi.getSelectedRows().map((row) => row.target_id);
-  if (!ids.length) { if (window.mnToast) window.mnToast('Tick the rows to move first'); return; }
-  const toFamily = e.currentTarget.dataset.family === '1';
-  const res = await fetch(window.moneyNutUrl('/target/targetinsert/move_family'), {
-    method: 'POST',
-    headers: { 'X-CSRFToken': getCookie('moneynut_csrftoken'), 'Content-Type': 'application/json' },
-    body: JSON.stringify({ ids, family: toFamily }),
-  });
-  const data = await res.json();
-  if (window.mnToast) window.mnToast(res.ok ? `Moved ${data.moved} to ${toFamily ? 'Family' : 'Personal'}` : (data.error || 'Could not move'));
-  if (res.ok) setTimeout(() => window.location.reload(), 900);
 });

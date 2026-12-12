@@ -1,0 +1,7 @@
+{% comment %}Share / Stop sharing for the rows ticked in a table. Needs share_url and id_field; see js/family_rows.js.{% endcomment %}
+{% if mn_has_joint %}
+<div class="d-flex flex-wrap gap-2 ms-auto" id="mnFamilyRows" data-url="{{ share_url }}" data-id-field="{{ id_field }}" data-view="{% if mn_family_view %}family{% else %}personal{% endif %}">
+  {% if not mn_family_view %}<button type="button" class="btn btn-outline-secondary btn-sm" data-share="1"><i class="fa-solid fa-user-group" aria-hidden="true"></i> Share selected with Family</button>{% endif %}
+  <button type="button" class="btn btn-outline-secondary btn-sm" data-share="0">Stop sharing selected</button>
+</div>
+{% endif %}

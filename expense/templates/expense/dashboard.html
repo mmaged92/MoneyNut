@@ -20,6 +20,7 @@
       <h1>{{ home.over|floatformat:0|intcomma }}$</h1>
       <p class="pp-say">over budget in {{ month }}, with {{ home.days }} day{{ home.days|pluralize }} to go.</p>
       {% endif %}
+      {% if home.target %}<p class="pp-spent"><b>{{ home.spent|floatformat:0|intcomma }}$</b> spent so far, of {{ home.target|floatformat:0|intcomma }}$</p>{% endif %}
       <a class="btn btn-primary pp-upload" href="{% url 'trans_page' %}">Upload statements</a>
     </div>
   </div>

@@ -44,11 +44,7 @@ async function goal_name_update(newValue, goal_id) {
       body: JSON.stringify({ newValue, goal_id }),
     },
   );
-  const result = await response.json();
-  const rowNode = gridOptions.api.getRowNode(String(goal_id));
-  if (rowNode) {
-    rowNode.setDataValue('Goal_name', data.new_value);
-  }
+  if (!response.ok) window.mnToast?.('Could not save that change');
 }
 async function goal_account_update(newValue, goal_id) {
   const response = await fetch(
@@ -62,10 +58,7 @@ async function goal_account_update(newValue, goal_id) {
       body: JSON.stringify({ newValue, goal_id }),
     },
   );
-  const rowNode = gridOptions.api.getRowNode(String(goal_id));
-  if (rowNode) {
-    rowNode.setDataValue('Account', data.new_value);
-  }
+  if (!response.ok) window.mnToast?.('Could not save that change');
 }
 
 async function goal_target_update(newValue, goal_id) {
@@ -80,10 +73,7 @@ async function goal_target_update(newValue, goal_id) {
       body: JSON.stringify({ newValue, goal_id }),
     },
   );
-  const rowNode = gridOptions.api.getRowNode(String(goal_id));
-  if (rowNode) {
-    rowNode.setDataValue('Goal_target', data.new_value);
-  }
+  if (!response.ok) window.mnToast?.('Could not save that change');
 }
 
 async function goal_due_date_update(newValue, goal_id) {
@@ -101,10 +91,7 @@ async function goal_due_date_update(newValue, goal_id) {
       body: JSON.stringify({ newValue, goal_id }),
     },
   );
-  const rowNode = gridOptions.api.getRowNode(String(goal_id));
-  if (rowNode) {
-    rowNode.setDataValue('Due_date', data.new_value);
-  }
+  if (!response.ok) window.mnToast?.('Could not save that change');
 }
 
 function getCookie(name) {
@@ -143,6 +130,7 @@ async function initGrid() {
           values: accounts,
         },
       },
+      ...window.mnFamilyColumn(),
       {
         field: ' ',
         cellRenderer: (params) => {
