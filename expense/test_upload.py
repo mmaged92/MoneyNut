@@ -162,6 +162,58 @@ class UploadTests(TestCase):
         self.confirm([{"id": f["id"], "account_id": self.chq.id, "card": "Debit"}])
         self.assertEqual(trans.objects.get(description__startswith="Payment Received").IO, "income")
 
+    # ---------- credit cards: are purchases minus or plus? ----------
+    def card(self, data, **extra):
+        f = self.preview(("RBC Visa.csv", b"Date,Description,Amount\n" + data))[0]
+        out = self.confirm([{"id": f["id"], "account_id": self.visa.id, "card": f["card"], **extra}])
+        return f, out
+
+    def io(self, desc):
+        return trans.objects.get(description=desc).IO
+
+    def test_minus_purchases_without_a_payment_row(self):
+        f, _ = self.card(b"12/01/2026,SHOP A,-10\n12/02/2026,SHOP B,-20\n12/03/2026,SHOP C,5\n")
+        self.assertEqual(f["mix"], {"bought": 2, "refunds": 1})
+        self.assertEqual([self.io(d) for d in ("SHOP A", "SHOP B", "SHOP C")], ["expense", "expense", "income"])
+
+    def test_plus_purchases_with_a_fee_called_payment(self):
+        self.card(b"12/01/2026,SHOP A,10\n12/02/2026,SHOP B,20\n12/03/2026,LATE PAYMENT FEE,5\n")
+        self.assertEqual(self.io("SHOP A"), "expense")
+
+    def test_payment_row_beats_the_majority(self):
+        self.card(b"12/01/2026,BACK A,10\n12/02/2026,BACK B,20\n12/03/2026,SHOP,-5\n12/04/2026,PAYMENT RECEIVED,50\n")
+        self.assertEqual((self.io("SHOP"), self.io("BACK A")), ("expense", "income"))
+
+    def test_sign_is_remembered_for_small_files(self):
+        self.card(b"12/01/2026,SHOP A,-10\n12/04/2026,PAYMENT RECEIVED,50\n")
+        self.card(b"12/08/2026,ONLY A REFUND,7\n")
+        self.assertEqual(self.io("ONLY A REFUND"), "income")
+
+    def test_swap_is_used_and_remembered(self):
+        self.card(b"12/01/2026,ONLY A REFUND,7\n", negative=True)
+        self.assertEqual(self.io("ONLY A REFUND"), "income")
+        self.assertTrue(FileMapping.objects.get(account_id=self.visa).purchases_negative)
+
+    def test_two_column_card_file(self):
+        data = b"Date,Description,Debit,Credit\n12/01/2026,BACK A,,10\n12/02/2026,BACK B,,20\n12/03/2026,SHOP,5,\n"
+        f = self.preview(("RBC Visa.csv", data))[0]
+        self.confirm([{"id": f["id"], "account_id": self.visa.id, "card": f["card"]}])
+        self.assertEqual((self.io("SHOP"), self.io("BACK A")), ("expense", "income"))
+
+    def test_same_file_again_corrects_rows_saved_the_wrong_way_round(self):
+        data = b"12/01/2026,SHOP A,-10\n12/02/2026,SHOP B,-20\n12/02/2026,SHOP D,-30\n12/03/2026,SHOP C,5\n"
+        self.card(data, negative=False)
+        self.assertEqual((self.io("SHOP A"), self.io("SHOP C")), ("income", "expense"))
+        FileMapping.objects.update(purchases_negative=None)
+        trans.objects.filter(description="SHOP B").update(category_source="manual")  # set by hand: left alone
+        f, out = self.card(data)
+        self.assertEqual((f["new"], f["fix"], out["fixed"], out["imported"]), (0, 3, 3, 0))
+        self.assertEqual([self.io(d) for d in ("SHOP A", "SHOP D", "SHOP C", "SHOP B")],
+                         ["expense", "expense", "income", "income"])
+        a = trans.objects.get(description="SHOP A")
+        self.assertNotEqual(a.category_id.categories_name, "refund or cashback")
+        self.assertEqual(self.card(data)[0]["fix"], 0)
+
     def test_migration_moves_old_card_payments_out_of_income(self):
         import importlib
         from django.apps import apps

@@ -231,6 +231,45 @@ def parse_rows(rows, cols, card):
     return out
 
 
+def is_card_payment(text):
+    text = (text or "").lower()
+    return 'thank you' in text or 'payment' in text
+
+
+# Rows that are certainly you paying the card, unlike "LATE PAYMENT FEE".
+SURE_PAYMENT = re.compile(r"payment.*thank\s*you|thank\s*you.*payment|payment received|^\s*payment\b", re.I)
+
+
+def purchases_negative(parsed, cols=None, remembered=None, choice=None):
+    """Credit cards: (are purchases written as negative amounts?, are we sure?).
+
+    In order: what you chose, two-column files (already sorted out by parse_rows),
+    the sign of a card payment (opposite of purchases), the sign nearly all rows
+    use, what this card used before, then whichever sign is more common."""
+    if choice is not None:
+        return bool(choice), True
+    if cols and SPLIT in cols[2]:
+        return False, False
+    sure = [a for d, _, a in parsed if a and SURE_PAYMENT.search(d or "")]
+    plus = sum(1 for a in sure if a > 0)
+    if plus * 2 != len(sure):
+        return plus * 2 > len(sure), True
+    shop = [a for d, _, a in parsed if a and not is_card_payment(d)]
+    minus = sum(1 for a in shop if a < 0)
+    if len(shop) >= 5 and max(minus, len(shop) - minus) >= 0.8 * len(shop):
+        return minus * 2 > len(shop), True
+    if remembered is not None:
+        return remembered, False
+    if minus * 2 != len(shop):
+        return minus * 2 > len(shop), False
+    return any(a > 0 and is_card_payment(d) for d, _, a in parsed), False
+
+
+def remember_sign(account, negative):
+    """Keep the sign for this card's next files (small ones may not show it)."""
+    FileMapping.objects.filter(account_id=account).update(purchases_negative=negative)
+
+
 def load(account, text, card=None):
     """Read a file for an account: (parsed rows, columns, existing mapping, card type).
     card is "Credit"/"Debit" when you picked it, else worked out."""
@@ -249,6 +288,31 @@ def already_in(account, parsed):
     saved = set(trans.objects.filter(Accounts_id=account, date__gte=min(days), date__lte=max(days))
                 .values_list("description", "date", "amount"))
     return sum(1 for desc, day, amount in parsed if (desc, day, abs(amount)) in saved)
+
+
+def to_fix(user, account, parsed, negative):
+    """Card rows saved earlier with purchases and refunds the wrong way round:
+    [(saved row, is it a purchase?)]. Anything you set by hand is left alone."""
+    want = {}
+    for desc, day, amount in parsed:
+        if amount and not is_card_payment(desc):
+            want.setdefault((desc, day, abs(amount)), set()).add((amount < 0) == negative)
+    if not want:
+        return []
+    days = [key[1] for key in want]
+    out = []
+    for t in (trans.objects.filter(user_id=user, Accounts_id=account, date__gte=min(days), date__lte=max(days))
+              .select_related("category_id")):
+        sides = want.get((t.description, t.date, t.amount))
+        if not sides or len(sides) > 1:  # bought and refunded the same day: can't tell which this is
+            continue
+        purchase = next(iter(sides))
+        name = t.category_id.categories_name if t.category_id else "unassigned"
+        if purchase and t.IO == "income" and name == "refund or cashback" and t.category_source in ("rule", "keyword"):
+            out.append((t, True))
+        elif not purchase and t.IO == "expense" and (name == "unassigned" or t.category_source in ("auto", "keyword")):
+            out.append((t, False))
+    return out
 
 
 # ---------- which account ----------
@@ -333,21 +397,19 @@ def remember(user, filename, account):
 
 # ---------- saving ----------
 
-def save_rows(user, account, parsed, card=None):
+def save_rows(user, account, parsed, card=None, negative=None):
     """Save parsed rows into an account; returns (imported, auto-categorised).
-    Rows already saved are skipped. All or nothing."""
+    Rows already saved are skipped. All or nothing.
+    negative: credit card purchases are negative amounts (worked out when not given)."""
     card = card or card_type(account)
 
     def cats(sub_name, main_name):
         return (categories_table.objects.get(user_id=user, categories_name=sub_name),
                 main_category.objects.get(user_id=user, category_name=main_name))
 
-    def is_card_payment(text):
-        return 'thank you' in text or 'payment' in text
-
     # Some credit-card exports show purchases as negative and payments as positive.
-    amount_inversed = card == 'Credit' and any(
-        amount > 0 and is_card_payment(desc.lower()) for desc, _, amount in parsed)
+    if negative is None:
+        negative = purchases_negative(parsed)[0]
 
     keywords = list(categorization.objects.filter(user_id=user).select_related('category_id__main_category_id'))
     unassigned = cats('unassigned', 'unassigned')
@@ -357,6 +419,25 @@ def save_rows(user, account, parsed, card=None):
     history = alerts.History(trans.objects.filter(user_id=user, IO='expense').values_list('description', 'amount'))
 
     with db_transaction.atomic():
+        if card == 'Credit':
+            for t, purchase in to_fix(user, account, parsed, negative):
+                t.needs_review, t.auto_confidence, t.auto_reason = False, None, ''
+                t.alert_level = t.alert_reason = ''
+                if purchase:
+                    match = match_keyword(keywords, t.description)
+                    if match and match.category_id:
+                        t.category_id, t.main_category_id = match.category_id, match.category_id.main_category_id
+                        t.category_source = 'keyword'
+                    else:
+                        t.category_id, t.main_category_id = unassigned
+                        t.category_source = 'manual'
+                    t.IO = 'expense'
+                    if t.category_id == unassigned[0]:
+                        auto_count += apply_prediction(t, model, names, categories_by_id)
+                else:
+                    t.category_id, t.main_category_id = cats('refund or cashback', 'cashback')
+                    t.category_source, t.IO = 'rule', 'income'
+                t.save()
         for description, date, amount in parsed:
             text = description.lower()
             match = match_keyword(keywords, description)
@@ -370,16 +451,11 @@ def save_rows(user, account, parsed, card=None):
             if card == 'Credit' and is_card_payment(text):
                 category, category_main = cats('credit card payment', 'credit card payment')
                 IO = 'credit card payment'
-            elif card == 'Credit' and amount < 0 and not amount_inversed:
+            elif card == 'Credit' and amount and (amount < 0) == negative:
+                IO = 'expense'
+            elif card == 'Credit' and amount:
                 category, category_main = cats('refund or cashback', 'cashback')
                 IO = 'income'
-            elif card == 'Credit' and amount > 0 and not amount_inversed:
-                IO = 'expense'
-            elif card == 'Credit' and amount > 0 and amount_inversed:
-                category, category_main = cats('refund or cashback', 'cashback')
-                IO = 'income'
-            elif card == 'Credit' and amount < 0 and amount_inversed:
-                IO = 'expense'
             elif card == 'Debit' and ('visa' in text or 'mastercard' in text or 'neo' in text):
                 IO = 'expense'
                 category, category_main = cats('credit card payment', 'credit card payment')

@@ -83,7 +83,10 @@ def trans_add(request):
             try:
                 parsed = importer.parse_rows(rows, cols, card_type)
                 importer.save_mapping(account_id, cols, mapping)
-                imported, auto_count = importer.save_rows(user, account_id, parsed, card_type)
+                negative, sure = importer.purchases_negative(parsed, cols, mapping.purchases_negative if mapping else None)
+                if card_type == 'Credit' and sure:
+                    importer.remember_sign(account_id, negative)
+                imported, auto_count = importer.save_rows(user, account_id, parsed, card_type, negative)
                 return redirect(f'/trans/?file_upload_success=1&imported={imported}&auto={auto_count}')
             except Exception:
                 logger.exception("CSV import failed for user %s", user.pk)
@@ -669,11 +672,11 @@ def file_mapping(request):
 UPLOAD_MAX_BYTES = 5 * 1024 * 1024
 
 
-def _upload_counts(account, text, card=None):
+def _upload_counts(user, account, text, card=None, negative=None):
     """What importing this file into this account would do, plus its columns
     so they can be picked by hand when MoneyNut doesn't recognise them."""
     out = {"rows": None, "new": None, "dup": None, "error": "", "need_mapping": False, "card": None,
-           "columns": [], "mapping": None}
+           "columns": [], "mapping": None, "negative": None, "mix": None, "fix": 0}
     try:
         rows = importer.read_rows(text)
     except ImportError_ as e:
@@ -685,11 +688,17 @@ def _upload_counts(account, text, card=None):
     try:
         cols, _ = importer.columns_for(account, rows)
         out["mapping"] = _mapping_json(cols)
-        parsed, _, _, out["card"] = importer.load(account, text, card)
+        parsed, _, saved, out["card"] = importer.load(account, text, card)
     except importer.ColumnsUnknown as e:
         return {**out, "error": str(e), "need_mapping": True}
     except ImportError_ as e:
         return {**out, "error": str(e)}
+    if out["card"] == "Credit":
+        neg, _ = importer.purchases_negative(parsed, cols, saved.purchases_negative if saved else None, negative)
+        shop = [a for d, _, a in parsed if a and not importer.is_card_payment(d)]
+        bought = sum(1 for a in shop if (a < 0) == neg)
+        out.update(negative=neg, mix={"bought": bought, "refunds": len(shop) - bought},
+                   fix=len(importer.to_fix(user, account, parsed, neg)))
     dup = importer.already_in(account, parsed)
     return {**out, "rows": len(parsed), "new": len(parsed) - dup, "dup": dup}
 
@@ -720,7 +729,7 @@ def upload_map(request):
     except ImportError_ as e:
         return JsonResponse({"map_error": f"Those columns don't work: {e}"})
     importer.save_mapping(account, cols, FileMapping.objects.filter(account_id=account).first())
-    return JsonResponse(_upload_counts(account, pending.content, data.get("card")))
+    return JsonResponse(_upload_counts(request.user, account, pending.content, data.get("card"), data.get("negative")))
 
 
 @login_required
@@ -749,7 +758,7 @@ def upload_preview(request):
         pending = PendingUpload.objects.create(user=user, filename=f.name[:255], content=text)
         account, why = importer.guess_account(user, accounts, f.name, text)
         item.update(id=pending.id, account_id=account.id if account else None, why=why)
-        item.update(_upload_counts(account, text))
+        item.update(_upload_counts(user, account, text))
         files.append(item)
     return JsonResponse({"files": files,
                          "accounts": [{"id": a.id, "name": a.account_name or "(no name)"} for a in accounts]})
@@ -764,7 +773,7 @@ def upload_check(request):
     data = json.loads(request.body or "{}")
     pending = get_object_or_404(PendingUpload, user=request.user, id=data.get("id"))
     account = visible_accounts(request.user).filter(id=data.get("account_id")).first()
-    return JsonResponse(_upload_counts(account, pending.content, data.get("card")))
+    return JsonResponse(_upload_counts(request.user, account, pending.content, data.get("card"), data.get("negative")))
 
 
 @login_required
@@ -775,7 +784,7 @@ def upload_confirm(request):
     from .models import PendingUpload
     user = request.user
     data = json.loads(request.body or "{}")
-    results, imported_total, auto_total = [], 0, 0
+    results, imported_total, auto_total, fixed_total = [], 0, 0, 0
     for item in data.get("files", []):
         pending = PendingUpload.objects.filter(user=user, id=item.get("id")).first()
         if pending is None:
@@ -788,7 +797,14 @@ def upload_confirm(request):
         try:
             parsed, cols, mapping, card = importer.load(account, pending.content, item.get("card"))
             importer.save_mapping(account, cols, mapping)
-            imported, auto = importer.save_rows(user, account, parsed, card)
+            negative, fixed = None, 0
+            if card == "Credit":
+                negative, sure = importer.purchases_negative(
+                    parsed, cols, mapping.purchases_negative if mapping else None, item.get("negative"))
+                if sure:
+                    importer.remember_sign(account, negative)
+                fixed = len(importer.to_fix(user, account, parsed, negative))
+            imported, auto = importer.save_rows(user, account, parsed, card, negative)
         except ImportError_ as e:
             results.append({"id": pending.id, "name": pending.filename, "error": str(e)})
             continue
@@ -802,8 +818,9 @@ def upload_confirm(request):
                         "imported": imported, "auto": auto, "error": ""})
         imported_total += imported
         auto_total += auto
+        fixed_total += fixed
         pending.delete()
-    return JsonResponse({"results": results, "imported": imported_total, "auto": auto_total})
+    return JsonResponse({"results": results, "imported": imported_total, "auto": auto_total, "fixed": fixed_total})
 
 
 # ---------- Sort unassigned: guesses for every unassigned merchant, you decide ----------

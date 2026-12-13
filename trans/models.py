@@ -39,6 +39,8 @@ class FileMapping(models.Model):
     Date_header_name = models.CharField(max_length=255, null=True)
     Amount_header_name = models.CharField(max_length=255, null=True)
     Description_header_name = models.CharField(max_length=255, null=True)
+    # Credit cards: does this bank write purchases as negative amounts? None = not known yet.
+    purchases_negative = models.BooleanField(null=True, blank=True)
     
 
     

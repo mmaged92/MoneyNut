@@ -57,14 +57,23 @@
     const cur = f.cardPick || f.card;
     return '<select class="form-select form-select-sm mt-1 mn-card-pick" data-card="' + i + '" aria-label="Statement type">' +
       '<option value="Debit"' + (cur === 'Debit' ? ' selected' : '') + '>Bank account statement</option>' +
-      '<option value="Credit"' + (cur === 'Credit' ? ' selected' : '') + '>Credit card statement</option></select>';
+      '<option value="Credit"' + (cur === 'Credit' ? ' selected' : '') + '>Credit card statement</option></select>' + mixLine(f, i);
+  }
+
+  // Credit cards: some banks write purchases as minus, others as plus. Show what was worked out.
+  function mixLine(f, i) {
+    if (!f.mix || f.error) return '';
+    const n = (c, w) => c + ' ' + w + (c === 1 ? '' : 's');
+    return '<div class="small text-muted mt-1">' + n(f.mix.bought, 'purchase') + ', ' + n(f.mix.refunds, 'refund') +
+      ' <button type="button" class="btn btn-link btn-sm p-0 ms-1" data-swap="' + i + '">Wrong way round? Swap</button></div>' +
+      (f.fix ? '<div class="small mt-1" style="color:var(--mn-warn-text)">Will correct ' + f.fix + ' already saved the wrong way round</div>' : '');
   }
 
   async function recheck(f) {
     const r = await fetch(url('/trans/upload/check/'), {
       method: 'POST',
       headers: { 'X-CSRFToken': csrf(), 'Content-Type': 'application/json' },
-      body: JSON.stringify({ id: f.id, account_id: f.account_id, card: f.cardPick || null }),
+      body: JSON.stringify({ id: f.id, account_id: f.account_id, card: f.cardPick || null, negative: f.signPick ?? null }),
     });
     if (r.ok) Object.assign(f, await r.json());
     render();
@@ -105,7 +114,8 @@
     const waiting = files.some((f) => f.id != null && (f.need_mapping || (!f.error && !f.account_id)));
     go.disabled = !ready.length || waiting;
     const n = ready.reduce((s, f) => s + (f.new || 0), 0);
-    go.textContent = waiting ? 'Pick the account and columns for every file' : 'Confirm · add ' + n + ' transaction' + (n === 1 ? '' : 's');
+    const fix = ready.reduce((s, f) => s + (f.fix || 0), 0);
+    go.textContent = waiting ? 'Pick the account and columns for every file' : 'Confirm · ' + (fix && !n ? '' : 'add ' + n + ' transaction' + (n === 1 ? '' : 's')) + (fix ? (n ? ', ' : '') + 'correct ' + fix : '');
   }
 
   rowsEl.addEventListener('change', async (e) => {
@@ -128,7 +138,8 @@
     f.error = '';
     f.draft = null;
     f.map_error = '';
-    f.card = f.cardPick = null;
+    f.card = f.cardPick = f.signPick = f.mix = null;
+    f.fix = 0;
     render();
     if (!f.account_id) return;
     recheck(f);
@@ -139,6 +150,11 @@
     if (ds.remove != null) {
       files.splice(Number(ds.remove), 1);
       render();
+    } else if (ds.swap != null) {
+      const f = files[ds.swap];
+      f.signPick = !f.negative;
+      e.target.disabled = true;
+      recheck(f);
     } else if (ds.showmap != null) {
       files[ds.showmap].showMap = true;
       render();
@@ -151,7 +167,7 @@
       const r = await fetch(url('/trans/upload/map/'), {
         method: 'POST',
         headers: { 'X-CSRFToken': csrf(), 'Content-Type': 'application/json' },
-        body: JSON.stringify({ id: f.id, account_id: f.account_id, mapping: f.draft, card: f.cardPick || null }),
+        body: JSON.stringify({ id: f.id, account_id: f.account_id, mapping: f.draft, card: f.cardPick || null, negative: f.signPick ?? null }),
       });
       const data = r.ok ? await r.json() : { map_error: 'Something went wrong. Try again.' };
       if (data.map_error) f.map_error = data.map_error;
@@ -173,13 +189,14 @@
       const r = await fetch(url('/trans/upload/confirm/'), {
         method: 'POST',
         headers: { 'X-CSRFToken': csrf(), 'Content-Type': 'application/json' },
-        body: JSON.stringify({ files: chosen.map((f) => ({ id: f.id, account_id: f.account_id, card: f.cardPick || f.card || null, remember: f.account_id !== f.guess })) }),
+        body: JSON.stringify({ files: chosen.map((f) => ({ id: f.id, account_id: f.account_id, card: f.cardPick || f.card || null, negative: f.signPick ?? null, remember: f.account_id !== f.guess })) }),
       });
       if (!r.ok) throw new Error();
       const data = await r.json();
       const failed = data.results.filter((x) => x.error);
       files = files.filter((f) => failed.some((x) => x.id === f.id)).map((f) => ({ ...f, error: failed.find((x) => x.id === f.id).error }));
       let html = '<div class="alert alert-success mb-0"><i class="fa-solid fa-circle-check me-1"></i> Added <b>' + data.imported + '</b> new transaction' + (data.imported === 1 ? '' : 's');
+      if (data.fixed) html += ', corrected <b>' + data.fixed + '</b>';
       if (data.auto) html += ', ' + data.auto + ' categorised automatically. <a href="' + url('/trans/view/') + '?review=1">Review them</a>';
       html += '.</div>';
       result.innerHTML = html;
