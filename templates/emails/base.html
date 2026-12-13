@@ -4,38 +4,41 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="light">
+<meta name="supported-color-schemes" content="light">
 <title>{{ subject }}</title>
+<!--[if !mso]><!-->
+<link href="https://fonts.googleapis.com/css2?family=Londrina+Solid:wght@900&family=Public+Sans:wght@400;600;700&display=swap" rel="stylesheet">
+<!--<![endif]-->
+<!--[if mso]><style>* { font-family: "Segoe UI", Arial, sans-serif !important; }</style><![endif]-->
 </head>
-<body style="margin:0;padding:0;background:#E9EEEC;font-family:Inter,Segoe UI,Helvetica,Arial,sans-serif;color:#111827;">
+<body style="margin:0;padding:0;background:#E9EEEC;font-family:'Public Sans','Segoe UI',Helvetica,Arial,sans-serif;color:#1D2A2C;">
   <div style="display:none;max-height:0;overflow:hidden;">{{ preheader }}</div>
-  <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background:#E9EEEC;padding:24px 12px;">
-    <tr><td align="center">
-      <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:560px;background:#FFFFFF;border:1px solid #E5E7EB;border-radius:16px;overflow:hidden;">
+  <table role="presentation" width="100%" cellspacing="0" cellpadding="0" bgcolor="#E9EEEC" style="background:#E9EEEC;">
+    <tr><td align="center" style="padding:24px 12px;">
+      <table role="presentation" width="600" cellspacing="0" cellpadding="0" bgcolor="#FFFFFF" style="width:100%;max-width:600px;background:#FFFFFF;border-radius:5px;overflow:hidden;box-shadow:1px 4px 10px rgba(40,24,12,.22);">
         <tr>
-          <td style="background:#24564F;padding:18px 24px;">
-            <table role="presentation" cellspacing="0" cellpadding="0"><tr>
-              <td style="padding-right:10px;"><img src="{{ site_url }}/static/icons/icon-192.png" width="32" height="32" alt="" style="display:block;border:0;background:#FFFFFF;border-radius:8px;"></td>
-              <td style="color:#FFFFFF;font-size:18px;font-weight:700;">MoneyNut</td>
-            </tr></table>
+          {# This month's picture is attached to the email: the site is behind a login, so links to it wouldn't load. #}
+          <td bgcolor="{{ sky }}" style="background:{{ sky }};font-size:0;line-height:0;">
+            <img src="cid:moneynut-month" width="600" alt="MoneyNut" style="display:block;width:100%;max-width:600px;height:auto;border:0;font-size:28px;line-height:64px;font-weight:700;color:#1D2A2C;">
           </td>
         </tr>
         <tr>
-          <td style="padding:28px 24px 8px;">
+          <td style="padding:26px 28px 6px;">
             {% block content %}{% endblock %}
           </td>
         </tr>
         <tr>
-          <td style="padding:8px 24px 28px;">
+          <td style="padding:10px 28px 32px;">
             {% if button_url %}
-            <table role="presentation" cellspacing="0" cellpadding="0"><tr><td style="background:#24564F;border-radius:10px;">
-              <a href="{{ button_url }}" style="display:inline-block;padding:12px 22px;color:#FFFFFF;font-weight:700;font-size:15px;text-decoration:none;">{{ button_label|default:"Open MoneyNut" }}</a>
+            <table role="presentation" cellspacing="0" cellpadding="0"><tr><td bgcolor="#24564F" style="background:#24564F;border-radius:5px 7px 5px 8px;box-shadow:1px 2px 3px rgba(40,24,12,.28);">
+              <a href="{{ button_url }}" style="display:inline-block;padding:13px 24px;color:#FFFFFF;font-weight:700;font-size:16px;text-decoration:none;">{{ button_label|default:"Open MoneyNut" }}</a>
             </td></tr></table>
             {% endif %}
           </td>
         </tr>
         <tr>
-          <td style="padding:16px 24px;border-top:1px solid #E5E7EB;color:#6B7280;font-size:12px;line-height:1.5;">
-            {% block footer %}You get this email because it's turned on in MoneyNut under <a href="{{ site_url }}/profile/notifications/" style="color:#24564F;">Settings → Notifications</a>.{% endblock %}
+          <td bgcolor="#63402F" style="padding:18px 28px;background:#63402F;color:#FFF6E4;font-size:13px;line-height:1.5;">
+            {% block footer %}You get this email because it's turned on in MoneyNut under <a href="{{ site_url }}/profile/notifications/" style="color:#FFF6E4;font-weight:600;text-decoration:underline;">Settings → Notifications</a>.{% endblock %}
           </td>
         </tr>
       </table>

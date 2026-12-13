@@ -100,6 +100,12 @@ class AlertsIncomeTests(TestCase):
         self.assertEqual(list(NotificationEmail.objects.values_list("email", flat=True)), ["me@example.com"])
         self.client.post("/profile/notifications/", {"action": "test"})
         self.assertEqual(mail.outbox[-1].to, ["me@example.com"])
+        # The month's picture travels inside the email (the site is behind a login).
+        msg = mail.outbox[-1]
+        self.assertIn('src="cid:moneynut-month"', msg.alternatives[0][0])
+        raw = msg.message()
+        self.assertEqual(raw.get_content_type(), "multipart/related")
+        self.assertEqual([p["Content-ID"] for p in raw.walk() if p.get_content_type() == "image/jpeg"], ["<moneynut-month>"])
         e = NotificationEmail.objects.get()
         self.client.post("/profile/notifications/", {"action": "remove", "id": e.id})
         self.assertFalse(NotificationEmail.objects.exists())

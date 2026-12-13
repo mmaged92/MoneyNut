@@ -5,6 +5,8 @@ Each kind of email is sent once: unusual charges are marked as emailed, the
 over-budget email once per month, and the bills email once per day.
 """
 from datetime import date, timedelta
+from email.mime.image import MIMEImage
+from pathlib import Path
 
 from django.conf import settings
 from django.core.mail import EmailMultiAlternatives
@@ -15,6 +17,11 @@ from expense import ha_sensors, insights
 from trans.models import trans
 
 from .models import NotificationEmail, UserProfile
+
+
+# The header picture's sky for each month (as in static/css/months.css), shown until the picture loads.
+SKIES = ["#A9C4D6", "#D9C3CE", "#C6D6D6", "#C9DBD3", "#BBDDE0", "#9ED2E4",
+         "#FFCB47", "#F8D58F", "#CFE0D4", "#F0C39A", "#C9C3BB", "#8DB4C9"]
 
 
 def email_configured():
@@ -28,17 +35,23 @@ def recipients(user):
 def _send(user, subject, lines, **design):
     """Send to the user's notification addresses: a designed HTML email plus plain text.
     ``design``: title, intro, rows [{title, sub, amount, tag, tag_tone}], badge, tone,
-    total, button_label, button_url."""
+    bar {budget, over} in percent, total, button_label, button_url."""
     to = recipients(user)
     if not to or not email_configured():
         return False
     site = settings.SITE_URL.rstrip("/")
     body = "\n".join(lines + ["", f"Open MoneyNut: {site}",
                               "Change these emails in MoneyNut under Settings → Notifications."])
+    month = date.today().month
     ctx = {"subject": f"MoneyNut: {subject}", "site_url": site, "title": subject[:1].upper() + subject[1:],
-           "preheader": lines[0] if lines else "", "button_url": site, **design}
+           "preheader": lines[0] if lines else "", "button_url": site, "sky": SKIES[month - 1], **design}
     msg = EmailMultiAlternatives(f"MoneyNut: {subject}", body, settings.DEFAULT_FROM_EMAIL, to)
     msg.attach_alternative(render_to_string("emails/alert.html", ctx), "text/html")
+    picture = MIMEImage((Path(settings.BASE_DIR) / "static" / "img" / "email" / f"{month:02d}.jpg").read_bytes(), "jpeg")
+    picture.add_header("Content-ID", "<moneynut-month>")
+    picture.add_header("Content-Disposition", "inline", filename="moneynut.jpg")
+    msg.mixed_subtype = "related"  # the picture belongs inside the email, not in its attachment list
+    msg.attach(picture)
     msg.send(fail_silently=False)
     return True
 
@@ -80,12 +93,14 @@ def over_budget(user, profile, today):
         return 0
     lines = [f"You've spent {s['spent_this_month']:,.2f}$ this month, "
              f"{abs(s['budget_left']):,.2f}$ over your {s['budget_this_month']:,.2f}$ budget."]
+    over_pct = min(99, max(1, round(abs(s['budget_left']) * 100 / (s['spent_this_month'] or 1))))
     if _send(user, "over budget this month", lines, badge="Budget", tone="danger",
              title="You're over budget this month",
              intro=lines[0],
+             bar={"budget": max(1, 100 - over_pct), "over": over_pct},
              rows=[{"title": "Spent this month", "amount": f"{s['spent_this_month']:,.2f}$"},
                    {"title": "Budget", "amount": f"{s['budget_this_month']:,.2f}$"},
-                   {"title": "Over by", "amount": f"{abs(s['budget_left']):,.2f}$"}],
+                   {"title": "Over by", "amount": f"{abs(s['budget_left']):,.2f}$", "strong": True}],
              button_label="See the monthly report",
              button_url=f"{settings.SITE_URL.rstrip('/')}/expense/monthly_view"):
         profile.last_over_budget_month = month

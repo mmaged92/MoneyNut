@@ -15,12 +15,14 @@ STATIC = HERE.parent / "static"
 JS = (HERE / "scene.js").read_text(encoding="utf-8")
 
 
-def shot(body, w, h, scale=1.0, clear=False):
+def shot(body, w, h, scale=1.0, clear=False, wait=False):
     tmp = pathlib.Path(tempfile.mkdtemp())
     (tmp / "p.html").write_text(f"<!doctype html><meta charset=utf-8><body style='margin:0'><script>{JS}\n"
                                 f"document.body.innerHTML={body}</script>", encoding="utf-8")
     cmd = [CHROME, "--headless=new", "--disable-gpu", "--hide-scrollbars", f"--user-data-dir={tmp / 'c'}",
            f"--window-size={w},{h}", f"--force-device-scale-factor={scale}", f"--screenshot={tmp / 'o.png'}"]
+    if wait:  # for a web font to load
+        cmd.append("--virtual-time-budget=8000")
     if clear:
         cmd.append("--default-background-color=00000000")
     subprocess.run(cmd + [(tmp / "p.html").as_uri()], check=True, capture_output=True)
@@ -36,6 +38,20 @@ def months():
                 out / f"{tag}.webp", quality=82, method=6)
             shot(f"scene({m},860,620,560,390,{night})", 860, 620, 2).convert("RGB").save(
                 out / f"{tag}-phone.webp", quality=82, method=6)
+
+
+def emails():
+    """Email header per month: JPEG (Outlook can't show webp) with the name in it, as emails can't rely on our font."""
+    out = STATIC / "img" / "email"
+    out.mkdir(exist_ok=True)
+    font = "https://fonts.googleapis.com/css2?family=Londrina+Solid:wght@900&display=block"
+    for m in range(1, 13):
+        body = (f"`<link rel=stylesheet href='{font}'><div style='position:relative;width:640px;height:272px;overflow:hidden'>"
+                f"<div style='position:absolute;left:-70px;top:-348px'>${{scene({m},860,620,560,390,0)}}</div>"
+                f"<div style='position:absolute;left:28px;top:20px;font:900 46px/1 Londrina Solid;letter-spacing:.02em;"
+                f"color:#1D2A2C'>MoneyNut</div></div>`")
+        shot(body, 640, 272, 2, wait=True).convert("RGB").resize((1200, 510), Image.LANCZOS).save(
+            out / f"{m:02d}.jpg", quality=80, optimize=True, progressive=True)
 
 
 def css():
@@ -83,3 +99,4 @@ if __name__ == "__main__":
     css()
     icons()
     months()
+    emails()

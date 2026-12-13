@@ -1,20 +1,27 @@
 {% extends "emails/base.html" %}
 {% block content %}
-{% if badge %}<div style="display:inline-block;padding:4px 12px;border-radius:999px;font-size:12px;font-weight:700;margin-bottom:12px;{% if tone == 'warn' %}background:#FEF3E2;color:#8A4B00;{% elif tone == 'danger' %}background:#FDECEC;color:#B42318;{% else %}background:#EAF0FB;color:#2B4C8C;{% endif %}">{{ badge }}</div>{% endif %}
-<h1 style="margin:0 0 8px;font-size:22px;line-height:1.3;font-weight:700;color:#111827;">{{ title }}</h1>
-{% if intro %}<p style="margin:0 0 16px;font-size:15px;line-height:1.5;color:#374151;">{{ intro }}</p>{% endif %}
+{% if badge %}<div style="display:inline-block;padding:4px 10px;border-radius:4px;font-size:13px;font-weight:700;margin-bottom:12px;{% if tone == 'warn' %}background:#FEF3E2;color:#8A4B00;{% elif tone == 'danger' %}background:#FBE5DA;color:#B23A12;{% else %}background:#DFEBE6;color:#1F5A50;{% endif %}">{{ badge }}</div>{% endif %}
+<h1 style="margin:0 0 10px;font-family:'Londrina Solid','Public Sans','Segoe UI',Helvetica,Arial,sans-serif;font-size:34px;line-height:1.1;font-weight:900;letter-spacing:.01em;color:#1D2A2C;">{{ title }}</h1>
+{% if intro %}<p style="margin:0 0 18px;font-size:16px;line-height:1.5;color:#35474A;">{{ intro }}</p>{% endif %}
+{% if bar %}
+{# Budget as green, what went over it as orange. #}
+<table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="margin:0 0 14px;"><tr>
+  <td width="{{ bar.budget }}%" bgcolor="#24564F" height="16" style="height:16px;background:#24564F;border-radius:2px 0 0 2px;font-size:0;line-height:0;">&nbsp;</td>
+  <td width="{{ bar.over }}%" bgcolor="#B84A17" height="16" style="height:16px;background:#B84A17;border-radius:0 2px 2px 0;font-size:0;line-height:0;">&nbsp;</td>
+</tr></table>
+{% endif %}
 {% if rows %}
-<table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="border:1px solid #E5E7EB;border-radius:12px;border-collapse:separate;margin-bottom:12px;">
+<table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="margin-bottom:14px;">
   {% for r in rows %}
   <tr>
-    <td style="padding:12px 14px;{% if not forloop.last %}border-bottom:1px solid #F1F2F4;{% endif %}">
-      <div style="font-size:15px;font-weight:600;color:#111827;">{% if r.tag %}<span style="color:{% if r.tag_tone == 'warn' %}#8A4B00{% else %}#2B4C8C{% endif %};">{{ r.tag }}</span> {% endif %}{{ r.title }}</div>
-      {% if r.sub %}<div style="font-size:13px;color:#6B7280;margin-top:2px;">{{ r.sub }}</div>{% endif %}
+    <td valign="top" style="padding:12px 12px 12px 0;{% if not forloop.last or total %}border-bottom:1px solid #DCE2DF;{% endif %}">
+      <div style="font-size:16px;line-height:1.3;font-weight:600;color:#1D2A2C;word-break:break-word;">{% if r.tag %}<span style="color:{% if r.tag_tone == 'warn' %}#8A4B00{% else %}#1F5A50{% endif %};">{{ r.tag }}</span> {% endif %}{{ r.title }}</div>
+      {% if r.sub %}<div style="font-size:14px;line-height:1.4;color:#5A6B6D;margin-top:2px;">{{ r.sub }}</div>{% endif %}
     </td>
-    <td align="right" style="padding:12px 14px;white-space:nowrap;font-size:15px;font-weight:700;color:#111827;{% if not forloop.last %}border-bottom:1px solid #F1F2F4;{% endif %}">{{ r.amount }}</td>
+    <td align="right" valign="top" style="padding:12px 0;white-space:nowrap;font-size:16px;line-height:1.3;font-weight:700;color:{% if r.strong %}#B23A12{% else %}#1D2A2C{% endif %};{% if not forloop.last or total %}border-bottom:1px solid #DCE2DF;{% endif %}">{{ r.amount }}</td>
   </tr>
   {% endfor %}
+  {% if total %}<tr><td colspan="2" align="right" style="padding:12px 0 0;font-size:16px;font-weight:700;color:#1D2A2C;">{{ total }}</td></tr>{% endif %}
 </table>
 {% endif %}
-{% if total %}<p style="margin:0 0 8px;font-size:14px;color:#374151;">{{ total }}</p>{% endif %}
 {% endblock %}
